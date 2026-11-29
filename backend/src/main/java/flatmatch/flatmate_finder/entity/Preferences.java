@@ -18,7 +18,7 @@ import static jakarta.persistence.FetchType.LAZY;
 @Entity
 @Table(name = "preferences")
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor
-@Builder
+@Builder(toBuilder = true)
 public class Preferences extends BaseEntity {
 
     @Id

@@ -35,6 +35,7 @@ public class MatchService {
 
     // score at most this many candidates per request, most recently active first
     private static final int CANDIDATE_LIMIT = 500;
+    private static final int MAX_LISTINGS_PER_MATCH = 3;
 
     private final UserRepository userRepository;
     private final ProfileRepository profileRepository;
@@ -114,7 +115,7 @@ public class MatchService {
 
         // 4. best score first; cheaper room, then id, break ties so pages stay stable
         results.sort(Comparator.comparingInt(MatchResponse::getScore).reversed()
-                .thenComparingInt(m -> m.getListing().getRentPerPerson())
+                .thenComparingInt(m -> m.getListings().get(0).getRentPerPerson())
                 .thenComparing(MatchResponse::getUserId));
         return results;
     }
@@ -135,7 +136,7 @@ public class MatchService {
         return new Seeker(me, profile, prefs);
     }
 
-    private static MatchResponse toResponse(MatchResult result, Profile hostProfile, Listing listing) {
+    private static MatchResponse toResponse(MatchResult result, Profile hostProfile, List<Listing> hostListings) {
         List<MatchFactorResponse> factors = result.getFactors().stream()
                 .map(f -> MatchFactorResponse.builder()
                         .label(f.getLabel())
@@ -145,7 +146,10 @@ public class MatchService {
                         .build())
                 .toList();
 
-        String firstPhoto = listing.getPhotos().isEmpty() ? null : listing.getPhotos().get(0).getUrl();
+        List<MatchListingSummary> listingSummaries = hostListings.stream()
+                .limit(MAX_LISTINGS_PER_MATCH)
+                .map(MatchService::toListingSummary)
+                .toList();
 
         return MatchResponse.builder()
                 .userId(hostProfile.getUserId())
@@ -160,19 +164,23 @@ public class MatchService {
                 .highlights(result.getHighlights())
                 .warnings(result.getWarnings())
                 .factors(factors)
-                .listing(MatchListingSummary.builder()
-                        .id(listing.getId())
-                        .title(listing.getTitle())
-                        .locality(listing.getLocality())
-                        .rentPerPerson(listing.getRentPerPerson())
-                        .roomType(listing.getRoomType())
-                        .availableFrom(listing.getAvailableFrom())
-                        .spotsAvailable(listing.getSpotsAvailable())
-                        .photoUrl(firstPhoto)
-                        .build())
+                .listings(listingSummaries)
                 .build();
     }
 
+    private static MatchListingSummary toListingSummary(Listing listing) {
+        String firstPhoto = listing.getPhotos().isEmpty() ? null : listing.getPhotos().get(0).getUrl();
+        return MatchListingSummary.builder()
+                .id(listing.getId())
+                .title(listing.getTitle())
+                .locality(listing.getLocality())
+                .rentPerPerson(listing.getRentPerPerson())
+                .roomType(listing.getRoomType())
+                .availableFrom(listing.getAvailableFrom())
+                .spotsAvailable(listing.getSpotsAvailable())
+                .photoUrl(firstPhoto)
+                .build();
+    }
     private static ResponseStatusException bad(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }

@@ -2,6 +2,7 @@ package flatmatch.flatmate_finder.dto;
 
 import flatmatch.flatmate_finder.entity.enums.Occupation;
 import flatmatch.flatmate_finder.matching.MatchBand;
+
 import lombok.Builder;
 import lombok.Getter;
 
@@ -29,5 +30,5 @@ public class MatchResponse {
     private final List<MatchFactorResponse> factors;
 
     // the room the seeker would actually take
-    private final MatchListingSummary listing;
+    private final List<MatchListingSummary> listings;
 }
