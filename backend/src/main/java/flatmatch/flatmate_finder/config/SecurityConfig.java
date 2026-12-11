@@ -95,6 +95,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
 
                         // Public endpoints
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers(
                                 "/api/auth/**"
                         ).permitAll()

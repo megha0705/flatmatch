@@ -3,7 +3,6 @@ package flatmatch.flatmate_finder.controller;
 import flatmatch.flatmate_finder.dto.MatchResponse;
 import flatmatch.flatmate_finder.dto.PageResponse;
 import flatmatch.flatmate_finder.service.MatchService;
-import flatmatch.flatmate_finder.service.MatchingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
