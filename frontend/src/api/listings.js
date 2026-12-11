@@ -168,6 +168,49 @@ export async function searchListings(criteria = {}, page = 0, size = 20) {
 }
 
 /**
+ * Fetch full details for a single listing
+ * Backend: GET /api/listings/{id}
+ */
+export async function getListingById(id) {
+  const token = getToken();
+  const headers = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${API_BASE}/${encodeURIComponent(id)}`, {
+    method: 'GET',
+    headers,
+  });
+
+  if (!response.ok) {
+    let message = response.status === 404
+      ? 'This room listing is no longer available.'
+      : response.status === 401
+        ? 'Your session has expired. Please log in again.'
+        : `Error ${response.status}: Failed to fetch listing details`;
+    try {
+      const errText = await response.text();
+      if (errText) {
+        try {
+          const json = JSON.parse(errText);
+          message = json.message || json.error || message;
+        } catch {
+          message = errText;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    const err = new Error(message);
+    err.status = response.status;
+    throw err;
+  }
+
+  return response.json();
+}
+
+/**
  * Get listings created by current user
  * Backend: GET /api/listings/mine
  */

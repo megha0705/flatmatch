@@ -1,7 +1,7 @@
 // API service for Flatmate Finder (roomie.)
 const API_BASE = '/api/auth';
 
-// Helper to convert object to URLSearchParams for Spring @RequestParam compatibility
+// Convert object to URLSearchParams for Spring @RequestParam compatibility
 function toFormData(data) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(data)) {
@@ -10,6 +10,40 @@ function toFormData(data) {
     }
   }
   return params;
+}
+
+// Shared POST helper: sends form data, throws a readable error on failure
+async function postForm(path, data, fallbackError) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: toFormData(data),
+    });
+  } catch {
+    throw new Error('Cannot reach the server. Please check your connection and try again.');
+  }
+
+  if (!response.ok) {
+    const errText = await response.text();
+
+    // Vite proxy returns 500/502/504 with an empty body when Spring is not running
+    if (!errText && [500, 502, 503, 504].includes(response.status)) {
+      throw new Error('Server is not running. Please start the backend and try again.');
+    }
+
+    let errorMsg = fallbackError;
+    try {
+      const json = JSON.parse(errText);
+      errorMsg = json.message || json.error || fallbackError;
+    } catch {
+      errorMsg = errText || `${fallbackError} (Error ${response.status})`;
+    }
+    throw new Error(errorMsg);
+  }
+
+  return response;
 }
 
 // Token management in localStorage
@@ -21,7 +55,7 @@ export const getCurrentUser = () => {
   const userJson = localStorage.getItem('roomie_user');
   try {
     return userJson ? JSON.parse(userJson) : null;
-  } catch (e) {
+  } catch {
     return null;
   }
 };
@@ -36,178 +70,60 @@ export const removeCurrentUser = () => {
 
 /**
  * Register a new user
- * Spring Backend: POST /api/auth/register (params: email, password)
+ * Spring Backend: POST /api/auth/register (params: email, password) -> String
  */
 export async function registerUser(email, password) {
-  try {
-    const response = await fetch(`${API_BASE}/register`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: toFormData({ email, password }),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      let errorMsg = 'Registration failed';
-      try {
-        const json = JSON.parse(errText);
-        errorMsg = json.message || json.error || errText;
-      } catch {
-        errorMsg = errText || `Error ${response.status}: Failed to register`;
-      }
-      throw new Error(errorMsg);
-    }
-
-    const message = await response.text();
-    return { success: true, message, isMock: false };
-  } catch (error) {
-    // If backend connection refused or fails, support simulated mode with clear notice
-    if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
-      console.warn('Backend server is not reachable at localhost:8080. Using simulated verification flow for demo testing.');
-      return {
-        success: true,
-        message: `[Demo Mode] A verification code was simulated for ${email}. You can use code 123456 to verify.`,
-        isMock: true
-      };
-    }
-    throw error;
-  }
+  const response = await postForm('/register', { email, password }, 'Registration failed');
+  const message = await response.text();
+  return { success: true, message };
 }
 
 /**
  * Verify OTP
- * Spring Backend: POST /api/auth/verify-otp (params: email, otp)
+ * Spring Backend: POST /api/auth/verify-otp (params: email, otp) -> MessageResponse
  */
 export async function verifyOtp(email, otp) {
-  try {
-    const response = await fetch(`${API_BASE}/verify-otp`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: toFormData({ email, otp }),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      let errorMsg = 'Invalid or expired OTP code';
-      try {
-        const json = JSON.parse(errText);
-        errorMsg = json.message || json.error || errText;
-      } catch {
-        errorMsg = errText || 'Verification failed';
-      }
-      throw new Error(errorMsg);
-    }
-
-    const data = await response.json();
-    return { success: true, message: data.message || 'Email verified successfully!', isMock: false };
-  } catch (error) {
-    if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
-      if (otp === '123456' || otp.length === 6) {
-        return {
-          success: true,
-          message: '[Demo Mode] Email verified successfully! You can now log in.',
-          isMock: true
-        };
-      }
-      throw new Error('Demo code is 123456 (or backend server is offline)');
-    }
-    throw error;
-  }
+  const response = await postForm('/verify-otp', { email, otp }, 'Invalid or expired OTP code');
+  const data = await response.json();
+  return { success: true, message: data.message || 'Email verified successfully!' };
 }
 
 /**
  * Resend OTP
- * Spring Backend: POST /api/auth/resend-otp (params: email)
+ * Spring Backend: POST /api/auth/resend-otp (params: email) -> MessageResponse
  */
 export async function resendOtp(email) {
-  try {
-    const response = await fetch(`${API_BASE}/resend-otp`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: toFormData({ email }),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(errText || 'Failed to resend OTP');
-    }
-
-    const data = await response.json();
-    return { success: true, message: data.message || 'New code sent!', isMock: false };
-  } catch (error) {
-    if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
-      return {
-        success: true,
-        message: '[Demo Mode] A new code has been simulated. Enter 123456 to continue.',
-        isMock: true
-      };
-    }
-    throw error;
-  }
+  const response = await postForm('/resend-otp', { email }, 'Failed to resend OTP');
+  const data = await response.json();
+  return { success: true, message: data.message || 'New code sent!' };
 }
 
 /**
  * Log In
- * Spring Backend: POST /api/auth/login (params: email, password)
- * Returns JWT token string
+ * Spring Backend: POST /api/auth/login (params: email, password) -> JWT token string
  */
 export async function loginUser(email, password) {
-  try {
-    const response = await fetch(`${API_BASE}/login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: toFormData({ email, password }),
-    });
+  const response = await postForm('/login', { email, password }, 'Invalid email or password');
+  const token = await response.text();
 
-    if (!response.ok) {
-      const errText = await response.text();
-      let errorMsg = 'Invalid email or password';
-      try {
-        const json = JSON.parse(errText);
-        errorMsg = json.message || json.error || errText;
-      } catch {
-        errorMsg = errText || 'Login failed';
-      }
-      throw new Error(errorMsg);
-    }
+  setToken(token);
+  const user = {
+    email,
+    name: email.split('@')[0],
+    isVerified: true,
+    lastLogin: new Date().toISOString(),
+  };
+  setCurrentUser(user);
 
-    const token = await response.text();
-    setToken(token);
-    const user = {
-      email,
-      name: email.split('@')[0],
-      isVerified: true,
-      lastLogin: new Date().toISOString()
-    };
-    setCurrentUser(user);
+  return { success: true, token, user };
+}
 
-    return { success: true, token, user, isMock: false };
-  } catch (error) {
-    if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
-      // Demo login fallback
-      console.warn('Backend server is not reachable at localhost:8080. Logging in with simulated JWT token.');
-      const simulatedToken = 'mock_jwt_token_' + btoa(email) + '_' + Date.now();
-      setToken(simulatedToken);
-      const user = {
-        email,
-        name: email.split('@')[0],
-        isVerified: true,
-        lastLogin: new Date().toISOString(),
-        isDemo: true
-      };
-      setCurrentUser(user);
-      return { success: true, token: simulatedToken, user, isMock: true };
-    }
-    throw error;
-  }
+/**
+ * Log out: clear token and user
+ */
+export function logoutUser() {
+  removeToken();
+  removeCurrentUser();
 }
 
 /**
@@ -217,13 +133,13 @@ export async function checkBackendHealth() {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 2000);
-    const res = await fetch('/api/auth/login', { 
+    const res = await fetch(`${API_BASE}/login`, {
       method: 'OPTIONS',
-      signal: controller.signal
+      signal: controller.signal,
     });
     clearTimeout(timeoutId);
     return res.status < 500;
-  } catch (e) {
+  } catch {
     return false;
   }
 }

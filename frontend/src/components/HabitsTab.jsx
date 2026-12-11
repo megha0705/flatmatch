@@ -183,12 +183,12 @@ export default function HabitsTab({ onPreferencesUpdated, onRequireLogin }) {
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#ECE4DB] text-xs text-stone-600 max-w-md mx-auto flex items-start gap-3 text-left">
+          <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#ECE4DB] text-xs text-stone-700 max-w-md mx-auto flex items-start gap-3 text-left">
             <Sparkles className="w-4 h-4 text-[#DE5737] shrink-0 mt-0.5" />
             <div>
-              <span className="font-bold text-stone-800">Matching is coming soon!</span>
-              <p className="mt-0.5 text-stone-500">
-                Filling out your preferences now will ensure your profile is ready as soon as lifestyle-based flatmate matching launches.
+              <span className="font-bold text-stone-900">Power your Flatmate Matches</span>
+              <p className="mt-0.5 text-stone-600">
+                Your habits, deal-breakers, and budget are used to rank compatible hosts with rooms in your range.
               </p>
             </div>
           </div>
@@ -243,11 +243,11 @@ export default function HabitsTab({ onPreferencesUpdated, onRequireLogin }) {
           </button>
         </div>
 
-        {/* Feature Coming Soon Notice (Honesty Rule) */}
-        <div className="my-6 p-4 rounded-2xl bg-[#FAF7F2] border border-[#ECE4DB] flex items-center gap-3 text-xs text-stone-600">
-          <Info className="w-4 h-4 text-stone-400 shrink-0" />
+        {/* Matching Info Notice */}
+        <div className="my-6 p-4 rounded-2xl bg-[#FAF7F2] border border-[#ECE4DB] flex items-center gap-3 text-xs text-stone-700">
+          <Info className="w-4 h-4 text-stone-500 shrink-0" />
           <span>
-            <strong>Note:</strong> Automated flatmate matching based on habits and scores is coming soon. No mock scores or fake counts are shown.
+            <strong>Note:</strong> Your saved habits and budget are used to compute your compatibility scores in Flatmate Matches.
           </span>
         </div>
 

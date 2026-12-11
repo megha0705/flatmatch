@@ -8,7 +8,7 @@
 - If these rules conflict with the code, trust the code and tell me.
 
 ## Honesty rules (never break)
-- Only auth, profile, preferences and listings APIs exist. Anything else (matches, chat,
+- Only auth, profile, preferences, matches and listings APIs exist. Anything else ( chat,
   habits and budget, roommate pact, contacting an owner, saved listings) must be
   hidden or shown as a clearly disabled "Coming soon". It must never look functional.
 - No hard-coded sample data, fake counts or fake badges in real code paths.
@@ -34,11 +34,23 @@
   cleanliness 1-5, noiseLevel 1-5, diet (VEG | EGG | NON_VEG | NO_PREFERENCE),
   smoking and drinking (YES | NO | OCCASIONAL), guests (NEVER | SOMETIMES | OFTEN),
   workMode (WFH | OFFICE | HYBRID), budgetMin and budgetMax (0 to 1,000,000 INR per month,
-  max not below min), genderPreference (ANY | SAME_GENDER | MALE | FEMALE, defaults to ANY),
+  max not below5 min), genderPreference (ANY | SAME_GENDER | MALE | FEMALE, defaults to ANY),
   moveInDate (optional, not in the past), dealBreakers (list, max 8, only these names:
   sleepSchedule, cleanliness, noiseLevel, diet, smoking, drinking, guests, workMode).
   A 400 on save returns a message in the response; show it to the user.
 
+- Matches (seekers only): GET /api/matches?page=0&size=20 (size max 50) returns
+  { content, page, size, totalElements, totalPages }, already ranked best first by the server.
+  Do not re-sort or recompute scores on the client. GET /api/matches/{userId} returns one match.
+  Each match: userId, name, age, occupation, organization, photoUrl, emailVerified,
+  score (0-100), band (GREAT | GOOD | POSSIBLE), highlights[] (up to 3 strings), warnings[] (strings),
+  factors[{label, percent 0-100, tone GOOD | NEUTRAL | WARNING, reason}], and
+  listings[{id, title, locality, rentPerPerson, roomType, availableFrom, spotsAvailable, photoUrl}]
+  (the host's rooms that fit the seeker's budget, cheapest first, at most 3).
+  Errors: 400 with a message when the user has no profile ("Complete your profile first"),
+  no habits ("Fill in your habits and budget first"), or is a host ("Matches are for people
+  looking for a room..."). 404 on a single match means it no longer exists. Show the 400
+  messages to the user and route them to the right screen.
 ## Formatting
 - Money: Intl en-IN, for example ₹1,50,000. Dates: "1 Dec 2026".
 - Correct pluralisation ("1 spot open", "2 spots open").

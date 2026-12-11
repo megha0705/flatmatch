@@ -5,8 +5,16 @@ import {
   Home, Plus, Search, Trash2, User, Building, Edit3, ArrowRight, X
 } from 'lucide-react';
 import HabitsTab from './HabitsTab';
+import MatchesTab from './MatchesTab';
 import { getPreferences } from '../api/preferences';
-import { searchListings, getMyListings, updateListingStatus, deleteListing, getLocalListings } from '../api/listings';
+import {
+  searchListings,
+  getMyListings,
+  getListingById,
+  updateListingStatus,
+  deleteListing,
+  getLocalListings,
+} from '../api/listings';
 import CreateListingModal from './CreateListingModal';
 import ListingDetailsModal from './ListingDetailsModal';
 import EmailVerifiedBadge from './EmailVerifiedBadge';
@@ -43,9 +51,11 @@ export default function UserHomePage({
   initialTab = 'listings' 
 }) {
   const [activeTab, setActiveTab] = useState(
-    ['listings', 'my_listings', 'profile', 'habits'].includes(initialTab) ? initialTab : 'listings'
+    ['listings', 'my_listings', 'profile', 'habits', 'matches'].includes(initialTab) ? initialTab : 'listings'
   );
   const [hasPreferences, setHasPreferences] = useState(true);
+  const [matchesCount, setMatchesCount] = useState(null);
+  const [matchesRefreshKey, setMatchesRefreshKey] = useState(0);
   const [nudgeDismissed, setNudgeDismissed] = useState(() => {
     try {
       return sessionStorage.getItem('roomie_habits_nudge_dismissed') === 'true';
@@ -73,6 +83,40 @@ export default function UserHomePage({
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedListing, setSelectedListing] = useState(null);
+  const [listingDetailsLoading, setListingDetailsLoading] = useState(false);
+  const [listingDetailsError, setListingDetailsError] = useState('');
+  const [listingDetailsErrorStatus, setListingDetailsErrorStatus] = useState(null);
+  const [pendingListingId, setPendingListingId] = useState(null);
+
+  const prevUserProfileRef = useRef(userProfile);
+
+  // Refresh matches when profile state updates (e.g. after completing profile)
+  useEffect(() => {
+    if (prevUserProfileRef.current !== userProfile) {
+      prevUserProfileRef.current = userProfile;
+      setMatchesRefreshKey((prev) => prev + 1);
+    }
+  }, [userProfile]);
+
+  const handleOpenRoomById = async (listingId) => {
+    if (!listingId) return;
+    setPendingListingId(listingId);
+    setSelectedListing(null);
+    setListingDetailsError('');
+    setListingDetailsErrorStatus(null);
+    setListingDetailsLoading(true);
+    setDetailsModalOpen(true);
+
+    try {
+      const fullListing = await getListingById(listingId);
+      setSelectedListing(fullListing);
+    } catch (err) {
+      setListingDetailsError(err?.message || 'Unable to load room details.');
+      setListingDetailsErrorStatus(err?.status || null);
+    } finally {
+      setListingDetailsLoading(false);
+    }
+  };
 
   // Tab bar scrolling refs
   const tabBarRef = useRef(null);
@@ -362,16 +406,34 @@ export default function UserHomePage({
 
               {/* TAB 4: My Habits & Budget (API-backed) */}
               <button
+                type="button"
                 ref={activeTab === 'habits' ? activeTabRef : null}
                 onClick={() => setActiveTab('habits')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737] focus-visible:ring-offset-2 ${
                   activeTab === 'habits'
                     ? 'bg-[#DE5737] text-white shadow-sm'
-                    : 'text-stone-600 hover:bg-stone-100'
+                    : 'text-stone-700 hover:bg-stone-100'
                 }`}
               >
                 <SlidersHorizontal className="w-4 h-4" />
                 <span>My Habits & Budget</span>
+              </button>
+
+              {/* TAB 5: Flatmate Matches (API-backed) */}
+              <button
+                type="button"
+                ref={activeTab === 'matches' ? activeTabRef : null}
+                onClick={() => setActiveTab('matches')}
+                className={`min-h-[44px] flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737] focus-visible:ring-offset-2 ${
+                  activeTab === 'matches'
+                    ? 'bg-[#DE5737] text-white shadow-sm'
+                    : 'text-stone-700 hover:bg-stone-100'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span>
+                  Flatmate Matches{matchesCount !== null ? ` (${matchesCount})` : ''}
+                </span>
               </button>
 
               {/* Divider between Active and Coming-Soon features */}
@@ -381,34 +443,25 @@ export default function UserHomePage({
               <button
                 type="button"
                 disabled
-                className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-stone-400 bg-stone-50 border border-dashed border-stone-200 cursor-not-allowed opacity-75 whitespace-nowrap shrink-0 select-none"
-                title="Lifestyle-based flatmate matching will arrive in a future update"
-              >
-                <Users className="w-3.5 h-3.5 text-stone-400" />
-                <span>Flatmate Matches</span>
-                <span className="text-[10px] bg-stone-200/80 text-stone-600 px-1.5 py-0.5 rounded font-bold">Coming soon</span>
-              </button>
-
-              <button
-                type="button"
-                disabled
-                className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-stone-400 bg-stone-50 border border-dashed border-stone-200 cursor-not-allowed opacity-75 whitespace-nowrap shrink-0 select-none"
+                aria-disabled="true"
+                className="min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-stone-500 bg-stone-50 border border-dashed border-stone-200 cursor-not-allowed opacity-80 whitespace-nowrap shrink-0 select-none"
                 title="Direct messaging is currently under development"
               >
-                <MessageSquare className="w-3.5 h-3.5 text-stone-400" />
+                <MessageSquare className="w-3.5 h-3.5 text-stone-500" />
                 <span>Chats & Inquiries</span>
-                <span className="text-[10px] bg-stone-200/80 text-stone-600 px-1.5 py-0.5 rounded font-bold">Coming soon</span>
+                <span className="text-[10px] bg-stone-200/80 text-stone-700 px-1.5 py-0.5 rounded font-bold">Coming soon</span>
               </button>
 
               <button
                 type="button"
                 disabled
-                className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-stone-400 bg-stone-50 border border-dashed border-stone-200 cursor-not-allowed opacity-75 whitespace-nowrap shrink-0 select-none"
+                aria-disabled="true"
+                className="min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-stone-500 bg-stone-50 border border-dashed border-stone-200 cursor-not-allowed opacity-80 whitespace-nowrap shrink-0 select-none"
                 title="Standard housemate agreement download is coming soon"
               >
-                <FileText className="w-3.5 h-3.5 text-stone-400" />
+                <FileText className="w-3.5 h-3.5 text-stone-500" />
                 <span>Roommate Pact</span>
-                <span className="text-[10px] bg-stone-200/80 text-stone-600 px-1.5 py-0.5 rounded font-bold">Coming soon</span>
+                <span className="text-[10px] bg-stone-200/80 text-stone-700 px-1.5 py-0.5 rounded font-bold">Coming soon</span>
               </button>
 
             </div>
@@ -455,8 +508,8 @@ export default function UserHomePage({
                 <h4 className="text-sm font-bold text-stone-900">
                   Complete your habits & budget
                 </h4>
-                <p className="text-xs text-stone-500 mt-0.5">
-                  Set your routine, cleanliness standards, and budget to prepare for flatmate matching (coming soon).
+                <p className="text-xs text-stone-600 mt-0.5">
+                  Set your routine, cleanliness standards, and budget to unlock flatmate matches.
                 </p>
               </div>
             </div>
@@ -939,7 +992,27 @@ export default function UserHomePage({
         {/* ==================== TAB 4: MY HABITS & BUDGET ==================== */}
         {activeTab === 'habits' && (
           <HabitsTab 
-            onPreferencesUpdated={() => setHasPreferences(true)} 
+            onPreferencesUpdated={() => {
+              setHasPreferences(true);
+              setMatchesCount(null);
+              setMatchesRefreshKey((prev) => prev + 1);
+            }} 
+            onRequireLogin={() => {
+              if (onLogout) onLogout();
+              if (onOpenAuth) onOpenAuth('login');
+            }}
+          />
+        )}
+
+        {/* ==================== TAB 5: FLATMATE MATCHES ==================== */}
+        {activeTab === 'matches' && (
+          <MatchesTab
+            refreshKey={matchesRefreshKey}
+            onGoToHabits={() => setActiveTab('habits')}
+            onGoToMyListings={() => setActiveTab('my_listings')}
+            onOpenProfile={(mode = 'initial') => onOpenProfile && onOpenProfile(mode)}
+            onViewRoom={handleOpenRoomById}
+            onMatchCountChange={setMatchesCount}
             onRequireLogin={() => {
               if (onLogout) onLogout();
               if (onOpenAuth) onOpenAuth('login');
@@ -959,7 +1032,21 @@ export default function UserHomePage({
       <ListingDetailsModal
         listing={selectedListing}
         isOpen={detailsModalOpen}
-        onClose={() => setDetailsModalOpen(false)}
+        loading={listingDetailsLoading}
+        error={listingDetailsError}
+        errorStatus={listingDetailsErrorStatus}
+        onRetry={() => pendingListingId && handleOpenRoomById(pendingListingId)}
+        onRequireLogin={() => {
+          setDetailsModalOpen(false);
+          if (onLogout) onLogout();
+          if (onOpenAuth) onOpenAuth('login');
+        }}
+        onClose={() => {
+          setDetailsModalOpen(false);
+          setListingDetailsError('');
+          setListingDetailsErrorStatus(null);
+          setListingDetailsLoading(false);
+        }}
       />
 
     </div>

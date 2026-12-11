@@ -47,6 +47,28 @@ export const GENDER_LABELS = {
   PREFER_NOT_TO_SAY: 'Prefer not to say',
 };
 
+export const MATCH_BAND_LABELS = {
+  GREAT: 'Great match',
+  GOOD: 'Good match',
+  POSSIBLE: 'Possible match',
+};
+
+export const FACTOR_TONE_LABELS = {
+  GOOD: 'Strong fit',
+  NEUTRAL: 'Neutral',
+  WARNING: 'Heads up',
+};
+
+export function formatMatchBand(val) {
+  if (!val) return '';
+  return MATCH_BAND_LABELS[val] || capitalizeWords(String(val).replace(/_/g, ' '));
+}
+
+export function formatFactorTone(val) {
+  if (!val) return '';
+  return FACTOR_TONE_LABELS[val] || capitalizeWords(String(val).replace(/_/g, ' '));
+}
+
 export function formatRoomType(val) {
   if (!val) return '';
   return ROOM_TYPE_LABELS[val] || val.replace(/_/g, ' ');

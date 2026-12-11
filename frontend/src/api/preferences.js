@@ -75,13 +75,20 @@ export async function getPreferences() {
     }
 
     if (response.status === 401 || response.status === 403) {
-      console.warn(`Preferences API returned ${response.status} (unauthorized/forbidden or demo token). Using local cache/state.`);
-      const cached = getCachedPreferences();
-      if (cached) {
-        return { success: true, exists: true, preferences: cached, isMock: true };
+      if (token.startsWith('mock_jwt_token_')) {
+        const cached = getCachedPreferences();
+        if (cached) {
+          return { success: true, exists: true, preferences: cached, isMock: true };
+        }
+        return { success: true, exists: false, preferences: null, isMock: true };
       }
-      // If no preferences filled yet, return exists: false so user can set them!
-      return { success: true, exists: false, preferences: null, isMock: true };
+      const err = new Error(
+        response.status === 401
+          ? 'Your session has expired. Please log in again.'
+          : 'Please verify your email or log in again to access preferences.'
+      );
+      err.status = response.status;
+      throw err;
     }
 
     if (!response.ok) {
@@ -100,12 +107,13 @@ export async function getPreferences() {
     setCachedPreferences(data);
     return { success: true, exists: true, preferences: data, isMock: false };
   } catch (error) {
+    if (error.status === 401 || error.status === 403) {
+      throw error;
+    }
     console.warn('Backend getPreferences error:', error.message);
     if (
       error.message.includes('Failed to fetch') ||
-      error.message.includes('NetworkError') ||
-      error.message.includes('401') ||
-      error.message.includes('403')
+      error.message.includes('NetworkError')
     ) {
       const cached = getCachedPreferences();
       if (cached) {
