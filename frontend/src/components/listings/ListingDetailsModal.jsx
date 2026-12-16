@@ -10,7 +10,10 @@ import {
   AlertCircle,
   RefreshCw,
   LogIn,
+  Navigation,
 } from 'lucide-react';
+import LeafletMap from '../common/LeafletMap';
+import { formatDistanceKm, haversineDistanceKm } from '../../utils/geo';
 import {
   formatRoomType,
   formatFurnishing,
@@ -20,11 +23,12 @@ import {
   formatSpots,
   formatFlatmates,
   capitalizeWords,
-} from '../utils/formatters';
-import EmailVerifiedBadge from './EmailVerifiedBadge';
+} from '../../utils/formatters';
+import EmailVerifiedBadge from '../common/EmailVerifiedBadge';
 
 export default function ListingDetailsModal({
   listing,
+  workLocation = null,
   isOpen,
   onClose,
   loading = false,
@@ -353,6 +357,38 @@ export default function ListingDetailsModal({
               </div>
             </div>
           )}
+
+          {/* Location Map & Haversine Commute Distance */}
+          {listing.lat != null && listing.lng != null && (() => {
+            const distKm = workLocation
+              ? haversineDistanceKm(listing.lat, listing.lng, workLocation.lat, workLocation.lng)
+              : null;
+            const distLabel = distKm !== null ? formatDistanceKm(distKm) : '';
+            return (
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-stone-900">
+                    Approximate Neighborhood
+                  </h3>
+                  {distLabel && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1 rounded-full">
+                      <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>~{distLabel} from {workLocation.label}</span>
+                    </span>
+                  )}
+                </div>
+                <LeafletMap
+                  listings={[listing]}
+                  workLocation={workLocation}
+                  heightClass="h-56"
+                  zoom={14}
+                />
+                <p className="text-[11px] text-stone-500 mt-1.5">
+                  Pin shows approximate area (~100 m precision) to protect host privacy.
+                </p>
+              </div>
+            );
+          })()}
 
           {/* Host Card with Owner Name, Email Verified Badge, and Disabled Contact (coming soon) */}
           <div className="bg-[#FAF7F2] p-4 sm:p-5 rounded-2xl border border-[#ECE4DB] flex flex-col sm:flex-row sm:items-center justify-between gap-4">

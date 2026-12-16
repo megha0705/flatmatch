@@ -1,0 +1,281 @@
+import React, { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { formatIndianPrice, formatRoomType } from '../../utils/formatters';
+import { formatDistanceKm, haversineDistanceKm, roundCoord } from '../../utils/geo';
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function createPricePinIcon(label, isSelected = false) {
+  const bg = isSelected ? '#211B17' : '#DE5737';
+  const scale = isSelected ? 'transform: scale(1.08);' : '';
+  return L.divIcon({
+    className: 'roomie-leaflet-pin',
+    html: `<div style="display:inline-flex;align-items:center;justify-content:center;background:${bg};color:#fff;font-weight:800;font-size:11px;line-height:1;padding:6px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.22);white-space:nowrap;${scale}">${escapeHtml(label)}</div>`,
+    iconSize: [72, 28],
+    iconAnchor: [36, 14],
+    popupAnchor: [0, -14],
+  });
+}
+
+function createWorkPinIcon(label = 'Work / College') {
+  return L.divIcon({
+    className: 'roomie-leaflet-work-pin',
+    html: `<div title="${escapeHtml(label)}" style="display:inline-flex;align-items:center;gap:4px;background:#0F766E;color:#fff;font-weight:700;font-size:11px;line-height:1;padding:6px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.22);white-space:nowrap;">📍 ${escapeHtml(label)}</div>`,
+    iconSize: [110, 28],
+    iconAnchor: [55, 14],
+    popupAnchor: [0, -14],
+  });
+}
+
+function createPickerPinIcon() {
+  return L.divIcon({
+    className: 'roomie-leaflet-picker-pin',
+    html: `<div style="width:22px;height:22px;border-radius:9999px;background:#DE5737;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.3);"></div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+    popupAnchor: [0, -12],
+  });
+}
+
+/**
+ * Reusable Leaflet map component for:
+ * 1) Displaying listing pins + optional workplace/college pin + Haversine distance in popups
+ * 2) Interactive location picker mode (click or drag pin to pick lat/lng)
+ */
+export default function LeafletMap({
+  listings = [],
+  workLocation = null,
+  selectedListingId = null,
+  onSelectListing = null,
+  pickerMode = false,
+  pickedLocation = null,
+  onPickLocation = null,
+  center = [12.9716, 77.5946],
+  zoom = 12,
+  heightClass = 'h-80',
+  className = '',
+}) {
+  const containerRef = useRef(null);
+  const mapRef = useRef(null);
+  const layerGroupRef = useRef(null);
+  const pickerMarkerRef = useRef(null);
+  const onPickRef = useRef(onPickLocation);
+  const onSelectRef = useRef(onSelectListing);
+
+  onPickRef.current = onPickLocation;
+  onSelectRef.current = onSelectListing;
+
+  // Initialize map once
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const initialCenter =
+      pickedLocation?.lat != null && pickedLocation?.lng != null
+        ? [Number(pickedLocation.lat), Number(pickedLocation.lng)]
+        : center;
+
+    const map = L.map(containerRef.current, {
+      center: initialCenter,
+      zoom,
+      scrollWheelZoom: false,
+    });
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(map);
+
+    const layerGroup = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    layerGroupRef.current = layerGroup;
+
+    // Ensure tiles render properly after container transitions / modal opens
+    const resizeTimer = setTimeout(() => {
+      map.invalidateSize();
+    }, 150);
+
+    return () => {
+      clearTimeout(resizeTimer);
+      map.remove();
+      mapRef.current = null;
+      layerGroupRef.current = null;
+      pickerMarkerRef.current = null;
+    };
+  }, []);
+
+  // Handle picker mode clicks
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !pickerMode) return;
+
+    const handleClick = (e) => {
+      const lat = roundCoord(e.latlng.lat);
+      const lng = roundCoord(e.latlng.lng);
+      if (onPickRef.current) {
+        onPickRef.current({ lat, lng });
+      }
+    };
+
+    map.on('click', handleClick);
+    return () => {
+      map.off('click', handleClick);
+    };
+  }, [pickerMode]);
+
+  // Update picker pin when pickedLocation changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !pickerMode) return;
+
+    if (pickerMarkerRef.current) {
+      pickerMarkerRef.current.remove();
+      pickerMarkerRef.current = null;
+    }
+
+    if (pickedLocation?.lat != null && pickedLocation?.lng != null) {
+      const lat = Number(pickedLocation.lat);
+      const lng = Number(pickedLocation.lng);
+      if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+        const marker = L.marker([lat, lng], {
+          icon: createPickerPinIcon(),
+          draggable: true,
+        }).addTo(map);
+
+        marker.on('dragend', () => {
+          const pos = marker.getLatLng();
+          if (onPickRef.current) {
+            onPickRef.current({
+              lat: roundCoord(pos.lat),
+              lng: roundCoord(pos.lng),
+            });
+          }
+        });
+
+        pickerMarkerRef.current = marker;
+        map.setView([lat, lng], map.getZoom(), { animate: true });
+      }
+    }
+  }, [pickerMode, pickedLocation?.lat, pickedLocation?.lng]);
+
+  // Update markers for listings & workLocation
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = layerGroupRef.current;
+    if (!map || !group || pickerMode) return;
+
+    group.clearLayers();
+    const bounds = [];
+
+    const hasWork =
+      workLocation?.lat != null &&
+      workLocation?.lng != null &&
+      !Number.isNaN(Number(workLocation.lat)) &&
+      !Number.isNaN(Number(workLocation.lng));
+
+    if (hasWork) {
+      const wLat = Number(workLocation.lat);
+      const wLng = Number(workLocation.lng);
+      const wLabel = workLocation.label?.trim() || 'Work / College';
+      const wMarker = L.marker([wLat, wLng], {
+        icon: createWorkPinIcon(wLabel),
+      });
+      wMarker.bindPopup(
+        `<div style="font-family:inherit;min-width:150px;">
+          <div style="font-size:11px;font-weight:700;color:#0F766E;text-transform:uppercase;">Your Anchor Location</div>
+          <div style="font-size:13px;font-weight:800;color:#211B17;margin-top:2px;">${escapeHtml(wLabel)}</div>
+        </div>`
+      );
+      wMarker.addTo(group);
+      bounds.push([wLat, wLng]);
+    }
+
+    listings.forEach((listing) => {
+      if (
+        listing?.lat == null ||
+        listing?.lng == null ||
+        Number.isNaN(Number(listing.lat)) ||
+        Number.isNaN(Number(listing.lng))
+      ) {
+        return;
+      }
+
+      const lat = Number(listing.lat);
+      const lng = Number(listing.lng);
+      const isSelected = selectedListingId && listing.id === selectedListingId;
+      const priceText = listing.rentPerPerson
+        ? formatIndianPrice(listing.rentPerPerson)
+        : 'Room';
+
+      const marker = L.marker([lat, lng], {
+        icon: createPricePinIcon(priceText, isSelected),
+        zIndexOffset: isSelected ? 500 : 0,
+      });
+
+      const distKm = hasWork
+        ? haversineDistanceKm(lat, lng, workLocation.lat, workLocation.lng)
+        : null;
+      const distLabel = distKm !== null ? formatDistanceKm(distKm) : '';
+      const workName = workLocation?.label?.trim() || 'work/college';
+
+      const popupEl = document.createElement('div');
+      popupEl.style.minWidth = '195px';
+      popupEl.style.fontFamily = 'inherit';
+      popupEl.innerHTML = `
+        <div style="font-size:11px;font-weight:700;color:#DE5737;">${escapeHtml(formatRoomType(listing.roomType) || 'Room')}</div>
+        <div style="font-size:13px;font-weight:800;color:#211B17;margin:2px 0 4px;line-height:1.25;">${escapeHtml(listing.title)}</div>
+        <div style="font-size:11px;color:#57534E;">${escapeHtml(listing.locality || '')}${listing.city ? `, ${escapeHtml(listing.city)}` : ''}</div>
+        <div style="font-size:13px;font-weight:800;color:#211B17;margin-top:6px;">${escapeHtml(priceText)}<span style="font-weight:500;font-size:11px;color:#78716C;">/mo</span></div>
+        ${
+          distLabel
+            ? `<div style="font-size:11px;font-weight:700;color:#0F766E;margin-top:4px;">~${escapeHtml(distLabel)} from ${escapeHtml(workName)}</div>`
+            : ''
+        }
+      `;
+
+      if (onSelectRef.current) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'View Details';
+        btn.style.cssText =
+          'margin-top:8px;width:100%;padding:6px 10px;border-radius:9999px;border:none;background:#DE5737;color:#fff;font-weight:700;font-size:11px;cursor:pointer;';
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          onSelectRef.current(listing);
+        });
+        popupEl.appendChild(btn);
+      }
+
+      marker.bindPopup(popupEl);
+      marker.addTo(group);
+      bounds.push([lat, lng]);
+    });
+
+    if (bounds.length === 1) {
+      map.setView(bounds[0], Math.max(zoom, 13), { animate: true });
+    } else if (bounds.length > 1) {
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
+    } else if (center) {
+      map.setView(center, zoom);
+    }
+
+    setTimeout(() => {
+      map.invalidateSize();
+    }, 100);
+  }, [listings, workLocation?.lat, workLocation?.lng, workLocation?.label, selectedListingId, pickerMode, center?.[0], center?.[1], zoom]);
+
+  return (
+    <div
+      className={`relative rounded-2xl overflow-hidden border border-[#ECE4DB] bg-stone-100 ${heightClass} ${className}`}
+    >
+      <div ref={containerRef} className="w-full h-full z-0" />
+    </div>
+  );
+}

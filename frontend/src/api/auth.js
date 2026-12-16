@@ -1,7 +1,7 @@
 // API service for Flatmate Finder (roomie.)
 const API_BASE = '/api/auth';
+export const SESSION_EXPIRED_EVENT = 'roomie:session-expired';
 
-// Convert object to URLSearchParams for Spring @RequestParam compatibility
 function toFormData(data) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(data)) {
@@ -12,7 +12,6 @@ function toFormData(data) {
   return params;
 }
 
-// Shared POST helper: sends form data, throws a readable error on failure
 async function postForm(path, data, fallbackError) {
   let response;
   try {
@@ -22,28 +21,60 @@ async function postForm(path, data, fallbackError) {
       body: toFormData(data),
     });
   } catch {
-    throw new Error('Cannot reach the server. Please check your connection and try again.');
+    const err = new Error('Cannot reach the server. Please check your connection and try again.');
+    err.status = 0;
+    throw err;
   }
 
   if (!response.ok) {
     const errText = await response.text();
-
-    // Vite proxy returns 500/502/504 with an empty body when Spring is not running
-    if (!errText && [500, 502, 503, 504].includes(response.status)) {
-      throw new Error('Server is not running. Please start the backend and try again.');
-    }
-
     let errorMsg = fallbackError;
-    try {
-      const json = JSON.parse(errText);
-      errorMsg = json.message || json.error || fallbackError;
-    } catch {
-      errorMsg = errText || `${fallbackError} (Error ${response.status})`;
+
+    if (!errText && [500, 502, 503, 504].includes(response.status)) {
+      errorMsg = 'Server is not running or unreachable. Please start the backend and try again.';
+    } else if (errText) {
+      try {
+        const json = JSON.parse(errText);
+        errorMsg = json.message || json.detail || json.error || fallbackError;
+      } catch {
+        errorMsg = errText || `${fallbackError} (Error ${response.status})`;
+      }
     }
-    throw new Error(errorMsg);
+
+    const err = new Error(errorMsg);
+    err.status = response.status;
+    throw err;
   }
 
   return response;
+}
+
+/**
+ * Decode JWT payload expiration timestamp in milliseconds, or null if unavailable.
+ */
+export function getTokenExpiryMs(token) {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload.exp === 'number' && Number.isFinite(payload.exp)) {
+      return payload.exp * 1000;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function isTokenExpired(token) {
+  if (!token) return true;
+  const expiryMs = getTokenExpiryMs(token);
+  if (expiryMs === null) return true;
+  return Date.now() >= expiryMs;
 }
 
 // Token management in localStorage
@@ -67,6 +98,23 @@ export const setCurrentUser = (user) => {
 export const removeCurrentUser = () => {
   localStorage.removeItem('roomie_user');
 };
+
+/**
+ * Clear auth token, user info, and cached user data.
+ */
+export function logoutUser() {
+  removeToken();
+  removeCurrentUser();
+  localStorage.removeItem('roomie_user_profile');
+  localStorage.removeItem('roomie_user_preferences');
+}
+
+export function notifySessionExpired() {
+  logoutUser();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+  }
+}
 
 /**
  * Register a new user
@@ -119,22 +167,14 @@ export async function loginUser(email, password) {
 }
 
 /**
- * Log out: clear token and user
- */
-export function logoutUser() {
-  removeToken();
-  removeCurrentUser();
-}
-
-/**
  * Check backend connection status
  */
 export async function checkBackendHealth() {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 2000);
-    const res = await fetch(`${API_BASE}/login`, {
-      method: 'OPTIONS',
+    const res = await fetch('/api/listings?page=0&size=1', {
+      method: 'GET',
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
