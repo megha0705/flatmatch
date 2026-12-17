@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   ChevronLeft,
   ChevronRight,
   List,
@@ -10,10 +11,16 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { searchListings } from '../api/listings';
+import { saveLocationSetup } from '../api/location';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import LeafletMap from '../components/common/LeafletMap';
-import { getCityCoords } from '../utils/geo';
+import LocationRadiusPicker from '../components/common/LocationRadiusPicker';
+import {
+  DEFAULT_CITY,
+  RADIUS_PRESETS_KM,
+  getCityCoords,
+} from '../utils/geo';
 import { ListingCard, PageHeading, Surface } from '../components/common/SharedUI';
 
 const PAGE_SIZE = 9;
@@ -22,17 +29,39 @@ const POPULAR_CITIES = ['All', 'Bengaluru', 'Bangalore', 'Mumbai', 'Pune', 'Delh
 
 const SORT_OPTIONS = [
   { value: 'newest_desc', label: 'Newest first', sort: 'newest', direction: 'desc' },
+  { value: 'distance_asc', label: 'Closest first', sort: 'distance', direction: 'asc' },
   { value: 'rent_asc', label: 'Rent: Low to high', sort: 'rent', direction: 'asc' },
   { value: 'rent_desc', label: 'Rent: High to low', sort: 'rent', direction: 'desc' },
   { value: 'available_asc', label: 'Available soonest', sort: 'available', direction: 'asc' },
 ];
 
 export default function RoomieDiscoverView({
+  isAuthenticated = false,
+  locationSetup = null,
+  onLocationUpdated = null,
   workLocation = null,
   defaultCity = '',
   onViewListing,
 }) {
-  const [city, setCity] = useState(defaultCity || 'All');
+  const hasSavedGeo =
+    locationSetup?.latitude != null && locationSetup?.longitude != null;
+
+  const [city, setCity] = useState(
+    hasSavedGeo ? (locationSetup.city || DEFAULT_CITY) : (defaultCity || 'All')
+  );
+  const [searchCoords, setSearchCoords] = useState(() =>
+    hasSavedGeo
+      ? { lat: Number(locationSetup.latitude), lng: Number(locationSetup.longitude) }
+      : getCityCoords(defaultCity || DEFAULT_CITY)
+  );
+  const [radiusKm, setRadiusKm] = useState(() =>
+    hasSavedGeo ? (locationSetup.radiusKm ?? 10) : null
+  );
+  const [showAreaPicker, setShowAreaPicker] = useState(false);
+  const [savingDefaultArea, setSavingDefaultArea] = useState(false);
+  const [areaSavedNotice, setAreaSavedNotice] = useState('');
+  const [hasEditedArea, setHasEditedArea] = useState(false);
+
   const [locality, setLocality] = useState('');
   const [minRent, setMinRent] = useState('');
   const [maxRent, setMaxRent] = useState('');
@@ -52,6 +81,24 @@ export default function RoomieDiscoverView({
   const [error, setError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
 
+  useEffect(() => {
+    if (!hasEditedArea && locationSetup?.latitude != null && locationSetup?.longitude != null) {
+      setCity(locationSetup.city || DEFAULT_CITY);
+      setSearchCoords({
+        lat: Number(locationSetup.latitude),
+        lng: Number(locationSetup.longitude),
+      });
+      setRadiusKm(locationSetup.radiusKm ?? 10);
+      setPage(0);
+    }
+  }, [
+    hasEditedArea,
+    locationSetup?.city,
+    locationSetup?.latitude,
+    locationSetup?.longitude,
+    locationSetup?.radiusKm,
+  ]);
+
   const activeSort = useMemo(
     () => SORT_OPTIONS.find((opt) => opt.value === sortOption) || SORT_OPTIONS[0],
     [sortOption]
@@ -70,9 +117,13 @@ export default function RoomieDiscoverView({
       setLoading(true);
       setError('');
       try {
+        const usingRadius = radiusKm != null && searchCoords?.lat != null && searchCoords?.lng != null;
+        const effectiveSort =
+          !usingRadius && activeSort.sort === 'distance' ? SORT_OPTIONS[0] : activeSort;
+
         const res = await searchListings(
           {
-            city: city !== 'All' && city.trim() ? city.trim() : undefined,
+            city: !usingRadius && city !== 'All' && city.trim() ? city.trim() : undefined,
             locality: locality.trim() || undefined,
             minRent: minRent !== '' ? Number(minRent) : undefined,
             maxRent: maxRent !== '' ? Number(maxRent) : undefined,
@@ -80,11 +131,15 @@ export default function RoomieDiscoverView({
             furnishing,
             genderAllowed,
             availableBy: availableBy || undefined,
+            lat: usingRadius ? searchCoords.lat : undefined,
+            lng: usingRadius ? searchCoords.lng : undefined,
+            radiusKm: usingRadius ? Number(radiusKm) : undefined,
+            useMyLocation: usingRadius ? true : false,
           },
           page,
           PAGE_SIZE,
-          activeSort.sort,
-          activeSort.direction
+          effectiveSort.sort,
+          effectiveSort.direction
         );
         if (!active) return;
         setListings(Array.isArray(res.content) ? res.content : []);
@@ -106,6 +161,9 @@ export default function RoomieDiscoverView({
     };
   }, [
     city,
+    searchCoords?.lat,
+    searchCoords?.lng,
+    radiusKm,
     locality,
     minRent,
     maxRent,
@@ -119,7 +177,18 @@ export default function RoomieDiscoverView({
   ]);
 
   const resetFilters = () => {
-    setCity('All');
+    setHasEditedArea(false);
+    if (locationSetup?.latitude != null && locationSetup?.longitude != null) {
+      setCity(locationSetup.city || DEFAULT_CITY);
+      setSearchCoords({
+        lat: Number(locationSetup.latitude),
+        lng: Number(locationSetup.longitude),
+      });
+      setRadiusKm(locationSetup.radiusKm ?? 10);
+    } else {
+      setCity('All');
+      setRadiusKm(null);
+    }
     setLocality('');
     setMinRent('');
     setMaxRent('');
@@ -131,13 +200,49 @@ export default function RoomieDiscoverView({
     setPage(0);
   };
 
+  const handleSaveAsDefaultArea = async () => {
+    if (!isAuthenticated || !searchCoords) return;
+    setSavingDefaultArea(true);
+    setAreaSavedNotice('');
+    try {
+      const saved = await saveLocationSetup({
+        lookingFor: locationSetup?.lookingFor || 'NEED_ROOM',
+        city: city && city !== 'All' ? city : DEFAULT_CITY,
+        latitude: Number(searchCoords.lat),
+        longitude: Number(searchCoords.lng),
+        radiusKm: radiusKm != null ? Number(radiusKm) : 10,
+      });
+      onLocationUpdated?.(saved);
+      setAreaSavedNotice('Saved as your default search area.');
+    } catch (err) {
+      setAreaSavedNotice(err?.message || 'Could not save default search area.');
+    } finally {
+      setSavingDefaultArea(false);
+    }
+  };
+
   const mapCenter = useMemo(() => {
+    if (radiusKm != null && searchCoords?.lat != null && searchCoords?.lng != null) {
+      return [searchCoords.lat, searchCoords.lng];
+    }
     if (workLocation?.lat != null && workLocation?.lng != null) {
       return [workLocation.lat, workLocation.lng];
     }
-    const coords = getCityCoords(city !== 'All' ? city : 'Bengaluru');
+    const coords = getCityCoords(city !== 'All' ? city : DEFAULT_CITY);
     return [coords.lat, coords.lng];
-  }, [workLocation, city]);
+  }, [radiusKm, searchCoords, workLocation, city]);
+
+  const searchArea = useMemo(() => {
+    if (radiusKm != null && searchCoords?.lat != null && searchCoords?.lng != null) {
+      return {
+        lat: searchCoords.lat,
+        lng: searchCoords.lng,
+        radiusKm: Number(radiusKm),
+        label: city && city !== 'All' ? city : 'Search pin',
+      };
+    }
+    return null;
+  }, [radiusKm, searchCoords, city]);
 
   return (
     <div>
@@ -174,7 +279,13 @@ export default function RoomieDiscoverView({
               list="roomie-city-list"
               className="h-11 rounded-lg text-sm text-foreground"
               onChange={(e) => {
-                setCity(e.target.value || 'All');
+                const nextCity = e.target.value || 'All';
+                setHasEditedArea(true);
+                setCity(nextCity);
+                if (nextCity !== 'All') {
+                  const coords = getCityCoords(nextCity);
+                  setSearchCoords(coords);
+                }
                 setPage(0);
               }}
               placeholder="All cities"
@@ -220,6 +331,92 @@ export default function RoomieDiscoverView({
             </Button>
           </div>
         </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+          <span className="mr-1 text-xs font-semibold text-muted-foreground">Radius</span>
+          {RADIUS_PRESETS_KM.map((km) => (
+            <Button
+              key={km}
+              type="button"
+              className="min-h-[36px] rounded-full px-3 text-xs"
+              onClick={() => {
+                setHasEditedArea(true);
+                if (!searchCoords?.lat || !searchCoords?.lng) {
+                  setSearchCoords(getCityCoords(city !== 'All' ? city : DEFAULT_CITY));
+                }
+                setRadiusKm(km);
+                setPage(0);
+              }}
+              variant={Number(radiusKm) === km ? 'default' : 'outline'}
+            >
+              {km} km
+            </Button>
+          ))}
+          <Button
+            type="button"
+            className="min-h-[36px] rounded-full px-3 text-xs"
+            onClick={() => {
+              setHasEditedArea(true);
+              setRadiusKm(null);
+              setPage(0);
+            }}
+            variant={radiusKm == null ? 'default' : 'outline'}
+          >
+            Any distance
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setAreaSavedNotice('');
+              setShowAreaPicker((v) => !v);
+            }}
+            className="min-h-[36px] rounded-full px-3 text-xs text-primary"
+          >
+            <MapPin aria-hidden="true" className="size-3.5" />
+            {showAreaPicker ? 'Hide area pin' : 'Change search pin'}
+          </Button>
+        </div>
+
+        {showAreaPicker ? (
+          <div className="mt-4 space-y-3 rounded-lg border border-border bg-muted/25 p-4">
+            <LocationRadiusPicker
+              role="NEED_ROOM"
+              city={city === 'All' ? DEFAULT_CITY : city}
+              latitude={searchCoords?.lat}
+              longitude={searchCoords?.lng}
+              radiusKm={radiusKm}
+              showRadius
+              allowAnyDistance
+              mapHeightClass="h-52"
+              onChange={(next) => {
+                setHasEditedArea(true);
+                setAreaSavedNotice('');
+                setCity(next.city || 'All');
+                setSearchCoords({ lat: next.latitude, lng: next.longitude });
+                setRadiusKm(next.radiusKm);
+                setPage(0);
+              }}
+            />
+            {isAuthenticated ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-xs text-muted-foreground">{areaSavedNotice}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={savingDefaultArea}
+                  onClick={handleSaveAsDefaultArea}
+                  className="min-h-[36px] rounded-lg text-xs"
+                >
+                  <Check aria-hidden="true" className="size-3.5" />
+                  {savingDefaultArea ? 'Saving...' : 'Save as my default location'}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
           <span className="mr-1 text-xs font-semibold text-muted-foreground">Room type</span>
@@ -394,6 +591,7 @@ export default function RoomieDiscoverView({
             <LeafletMap
               listings={listings}
               workLocation={workLocation}
+              searchArea={searchArea}
               center={mapCenter}
               zoom={12}
               heightClass="h-[360px] xl:h-[540px]"

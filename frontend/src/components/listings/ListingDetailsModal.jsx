@@ -358,12 +358,19 @@ export default function ListingDetailsModal({
             </div>
           )}
 
-          {/* Location Map & Haversine Commute Distance */}
+          {/* Location Map & Haversine Distance */}
           {listing.lat != null && listing.lng != null && (() => {
-            const distKm = workLocation
-              ? haversineDistanceKm(listing.lat, listing.lng, workLocation.lat, workLocation.lng)
-              : null;
+            const distKm =
+              listing.distanceKm != null
+                ? Number(listing.distanceKm)
+                : workLocation
+                  ? haversineDistanceKm(listing.lat, listing.lng, workLocation.lat, workLocation.lng)
+                  : null;
             const distLabel = distKm !== null ? formatDistanceKm(distKm) : '';
+            const distOrigin =
+              listing.distanceKm != null
+                ? 'your saved area'
+                : workLocation?.label || 'your anchor';
             return (
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -373,18 +380,21 @@ export default function ListingDetailsModal({
                   {distLabel && (
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1 rounded-full">
                       <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>~{distLabel} from {workLocation.label}</span>
+                      <span>~{distLabel} from {distOrigin}</span>
                     </span>
                   )}
                 </div>
                 <LeafletMap
                   listings={[listing]}
                   workLocation={workLocation}
+                  approximateOnly={!listing.ownedByMe}
                   heightClass="h-56"
                   zoom={14}
                 />
                 <p className="text-[11px] text-stone-500 mt-1.5">
-                  Pin shows approximate area (~100 m precision) to protect host privacy.
+                  {listing.ownedByMe
+                    ? 'Only you see your exact flat pin. Other users only see an approximate neighborhood area.'
+                    : 'Shaded circle shows approximate neighborhood area — exact pins are never shown.'}
                 </p>
               </div>
             );

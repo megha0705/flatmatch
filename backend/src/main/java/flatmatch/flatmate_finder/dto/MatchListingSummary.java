@@ -18,5 +18,6 @@ public class MatchListingSummary {
     private final LocalDate availableFrom;
     private final Short spotsAvailable;
     private final String photoUrl;
+    private final Double distanceKm;
 
 }

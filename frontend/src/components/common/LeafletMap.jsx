@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { formatIndianPrice, formatRoomType } from '../../utils/formatters';
-import { formatDistanceKm, haversineDistanceKm, roundCoord } from '../../utils/geo';
+import { formatDistanceKm, haversineDistanceKm, roundCoord5 } from '../../utils/geo';
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -53,11 +53,14 @@ function createPickerPinIcon() {
 export default function LeafletMap({
   listings = [],
   workLocation = null,
+  searchArea = null,
   selectedListingId = null,
   onSelectListing = null,
   pickerMode = false,
   pickedLocation = null,
+  pickerRadiusKm = null,
   onPickLocation = null,
+  approximateOnly = false,
   center = [12.9716, 77.5946],
   zoom = 12,
   heightClass = 'h-80',
@@ -67,6 +70,7 @@ export default function LeafletMap({
   const mapRef = useRef(null);
   const layerGroupRef = useRef(null);
   const pickerMarkerRef = useRef(null);
+  const pickerCircleRef = useRef(null);
   const onPickRef = useRef(onPickLocation);
   const onSelectRef = useRef(onSelectListing);
 
@@ -108,6 +112,7 @@ export default function LeafletMap({
       mapRef.current = null;
       layerGroupRef.current = null;
       pickerMarkerRef.current = null;
+      pickerCircleRef.current = null;
     };
   }, []);
 
@@ -117,8 +122,8 @@ export default function LeafletMap({
     if (!map || !pickerMode) return;
 
     const handleClick = (e) => {
-      const lat = roundCoord(e.latlng.lat);
-      const lng = roundCoord(e.latlng.lng);
+      const lat = roundCoord5(e.latlng.lat);
+      const lng = roundCoord5(e.latlng.lng);
       if (onPickRef.current) {
         onPickRef.current({ lat, lng });
       }
@@ -130,7 +135,7 @@ export default function LeafletMap({
     };
   }, [pickerMode]);
 
-  // Update picker pin when pickedLocation changes
+  // Update picker pin & optional radius circle when pickedLocation/pickerRadiusKm changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !pickerMode) return;
@@ -139,11 +144,27 @@ export default function LeafletMap({
       pickerMarkerRef.current.remove();
       pickerMarkerRef.current = null;
     }
+    if (pickerCircleRef.current) {
+      pickerCircleRef.current.remove();
+      pickerCircleRef.current = null;
+    }
 
     if (pickedLocation?.lat != null && pickedLocation?.lng != null) {
       const lat = Number(pickedLocation.lat);
       const lng = Number(pickedLocation.lng);
       if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+        if (pickerRadiusKm != null && Number(pickerRadiusKm) > 0) {
+          const circle = L.circle([lat, lng], {
+            radius: Number(pickerRadiusKm) * 1000,
+            color: '#0F766E',
+            fillColor: '#0F766E',
+            fillOpacity: 0.1,
+            weight: 1.5,
+            dashArray: '4 4',
+          }).addTo(map);
+          pickerCircleRef.current = circle;
+        }
+
         const marker = L.marker([lat, lng], {
           icon: createPickerPinIcon(),
           draggable: true,
@@ -153,17 +174,21 @@ export default function LeafletMap({
           const pos = marker.getLatLng();
           if (onPickRef.current) {
             onPickRef.current({
-              lat: roundCoord(pos.lat),
-              lng: roundCoord(pos.lng),
+              lat: roundCoord5(pos.lat),
+              lng: roundCoord5(pos.lng),
             });
           }
         });
 
         pickerMarkerRef.current = marker;
-        map.setView([lat, lng], map.getZoom(), { animate: true });
+        if (pickerCircleRef.current) {
+          map.fitBounds(pickerCircleRef.current.getBounds(), { padding: [24, 24], maxZoom: 14 });
+        } else {
+          map.setView([lat, lng], map.getZoom(), { animate: true });
+        }
       }
     }
-  }, [pickerMode, pickedLocation?.lat, pickedLocation?.lng]);
+  }, [pickerMode, pickedLocation?.lat, pickedLocation?.lng, pickerRadiusKm]);
 
   // Update markers for listings & workLocation
   useEffect(() => {
@@ -197,6 +222,41 @@ export default function LeafletMap({
       bounds.push([wLat, wLng]);
     }
 
+    const hasSearchArea =
+      searchArea?.lat != null &&
+      searchArea?.lng != null &&
+      !Number.isNaN(Number(searchArea.lat)) &&
+      !Number.isNaN(Number(searchArea.lng));
+
+    if (hasSearchArea) {
+      const sLat = Number(searchArea.lat);
+      const sLng = Number(searchArea.lng);
+      const sLabel = searchArea.label?.trim() || 'Your search center';
+      const sRadiusKm = Number(searchArea.radiusKm);
+      if (Number.isFinite(sRadiusKm) && sRadiusKm > 0) {
+        const radiusCircle = L.circle([sLat, sLng], {
+          radius: sRadiusKm * 1000,
+          color: '#0F766E',
+          fillColor: '#0F766E',
+          fillOpacity: 0.08,
+          weight: 1.5,
+          dashArray: '5 5',
+        });
+        radiusCircle.addTo(group);
+        bounds.push([sLat, sLng]);
+      }
+      const sMarker = L.marker([sLat, sLng], {
+        icon: createWorkPinIcon(sLabel),
+      });
+      sMarker.bindPopup(
+        `<div style="font-family:inherit;min-width:150px;">
+          <div style="font-size:11px;font-weight:700;color:#0F766E;text-transform:uppercase;">Search Area</div>
+          <div style="font-size:13px;font-weight:800;color:#211B17;margin-top:2px;">${escapeHtml(sLabel)}${Number.isFinite(sRadiusKm) && sRadiusKm > 0 ? ` (${escapeHtml(sRadiusKm)} km)` : ''}</div>
+        </div>`
+      );
+      sMarker.addTo(group);
+    }
+
     listings.forEach((listing) => {
       if (
         listing?.lat == null ||
@@ -214,16 +274,15 @@ export default function LeafletMap({
         ? formatIndianPrice(listing.rentPerPerson)
         : 'Room';
 
-      const marker = L.marker([lat, lng], {
-        icon: createPricePinIcon(priceText, isSelected),
-        zIndexOffset: isSelected ? 500 : 0,
-      });
-
-      const distKm = hasWork
-        ? haversineDistanceKm(lat, lng, workLocation.lat, workLocation.lng)
-        : null;
+      const distKm = listing.distanceKm != null
+        ? Number(listing.distanceKm)
+        : hasWork
+          ? haversineDistanceKm(lat, lng, workLocation.lat, workLocation.lng)
+          : null;
       const distLabel = distKm !== null ? formatDistanceKm(distKm) : '';
-      const workName = workLocation?.label?.trim() || 'work/college';
+      const distAnchorName = listing.distanceKm != null && searchArea?.label
+        ? searchArea.label
+        : workLocation?.label?.trim() || 'your location';
 
       const popupEl = document.createElement('div');
       popupEl.style.minWidth = '195px';
@@ -235,7 +294,12 @@ export default function LeafletMap({
         <div style="font-size:13px;font-weight:800;color:#211B17;margin-top:6px;">${escapeHtml(priceText)}<span style="font-weight:500;font-size:11px;color:#78716C;">/mo</span></div>
         ${
           distLabel
-            ? `<div style="font-size:11px;font-weight:700;color:#0F766E;margin-top:4px;">~${escapeHtml(distLabel)} from ${escapeHtml(workName)}</div>`
+            ? `<div style="font-size:11px;font-weight:700;color:#0F766E;margin-top:4px;">~${escapeHtml(distLabel)} from ${escapeHtml(distAnchorName)}</div>`
+            : ''
+        }
+        ${
+          !listing.ownedByMe
+            ? `<div style="font-size:10px;color:#78716C;margin-top:4px;">Approximate neighborhood area</div>`
             : ''
         }
       `;
@@ -253,8 +317,34 @@ export default function LeafletMap({
         popupEl.appendChild(btn);
       }
 
-      marker.bindPopup(popupEl);
-      marker.addTo(group);
+      if (!listing.ownedByMe) {
+        // Never show exact pin to other users: show shaded neighborhood circle
+        const areaCircle = L.circle([lat, lng], {
+          radius: 380,
+          color: '#DE5737',
+          fillColor: '#DE5737',
+          fillOpacity: 0.16,
+          weight: 1.5,
+        });
+        areaCircle.bindPopup(popupEl);
+        areaCircle.addTo(group);
+
+        if (!approximateOnly) {
+          const marker = L.marker([lat, lng], {
+            icon: createPricePinIcon(priceText, isSelected),
+            zIndexOffset: isSelected ? 500 : 0,
+          });
+          marker.bindPopup(popupEl);
+          marker.addTo(group);
+        }
+      } else {
+        const marker = L.marker([lat, lng], {
+          icon: createPricePinIcon(priceText, isSelected),
+          zIndexOffset: isSelected ? 500 : 0,
+        });
+        marker.bindPopup(popupEl);
+        marker.addTo(group);
+      }
       bounds.push([lat, lng]);
     });
 
@@ -269,7 +359,22 @@ export default function LeafletMap({
     setTimeout(() => {
       map.invalidateSize();
     }, 100);
-  }, [listings, workLocation?.lat, workLocation?.lng, workLocation?.label, selectedListingId, pickerMode, center?.[0], center?.[1], zoom]);
+  }, [
+    listings,
+    workLocation?.lat,
+    workLocation?.lng,
+    workLocation?.label,
+    searchArea?.lat,
+    searchArea?.lng,
+    searchArea?.radiusKm,
+    searchArea?.label,
+    approximateOnly,
+    selectedListingId,
+    pickerMode,
+    center?.[0],
+    center?.[1],
+    zoom,
+  ]);
 
   return (
     <div

@@ -5,9 +5,14 @@
  * - City center coordinate defaults for map centering & initial pins
  */
 
+export const DEFAULT_CITY = 'Bengaluru';
+export const DEFAULT_RADIUS_KM = 10;
+export const RADIUS_PRESETS_KM = [2, 5, 10];
+
 export const CITY_COORDS = {
-  Kolkata: { lat: 22.5726, lng: 88.3639 },
+  Bengaluru: { lat: 12.9716, lng: 77.5946 },
   Bangalore: { lat: 12.9716, lng: 77.5946 },
+  Kolkata: { lat: 22.5726, lng: 88.3639 },
   Mumbai: { lat: 19.076, lng: 72.8777 },
   Pune: { lat: 18.5204, lng: 73.8567 },
   'Delhi NCR': { lat: 28.6139, lng: 77.209 },
@@ -16,12 +21,12 @@ export const CITY_COORDS = {
 };
 
 export function getCityCoords(city) {
-  if (!city) return CITY_COORDS.Bangalore;
+  if (!city) return CITY_COORDS.Bengaluru;
   const trimmed = String(city).trim().toLowerCase();
   const match = Object.entries(CITY_COORDS).find(
     ([key]) => key.toLowerCase() === trimmed
   );
-  return match ? match[1] : CITY_COORDS.Bangalore;
+  return match ? match[1] : CITY_COORDS.Bengaluru;
 }
 
 /**
@@ -99,4 +104,11 @@ export function roundCoord(value) {
     return null;
   }
   return Math.round(Number(value) * 1000) / 1000;
+}
+
+export function roundCoord5(value) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) {
+    return null;
+  }
+  return Math.round(Number(value) * 100000) / 100000;
 }

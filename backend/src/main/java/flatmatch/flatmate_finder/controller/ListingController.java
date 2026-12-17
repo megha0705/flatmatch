@@ -48,7 +48,7 @@ public class ListingController {
             @RequestParam(defaultValue = "desc") String direction,
             Authentication auth) {
         String email = auth != null ? auth.getName() : null;
-        return listingService.search(criteria, email, pageable(page, size, sort, direction));
+        return listingService.search(criteria, email, pageable(page, size, sort, direction), sort, direction);
     }
     @GetMapping("/mine")
     public PageResponse<ListingResponse> mine(

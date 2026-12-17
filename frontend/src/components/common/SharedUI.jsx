@@ -164,10 +164,18 @@ export function ListingCard({ listing, workLocation = null, onViewListing }) {
   const firstPhoto = listing.photos?.[0]?.url || null;
   const isOwnerVerified = Boolean(listing.owner?.emailVerified);
   const distKm =
-    workLocation && listing.lat != null && listing.lng != null
-      ? haversineDistanceKm(listing.lat, listing.lng, workLocation.lat, workLocation.lng)
-      : null;
+    listing.distanceKm != null
+      ? Number(listing.distanceKm)
+      : workLocation && listing.lat != null && listing.lng != null
+        ? haversineDistanceKm(listing.lat, listing.lng, workLocation.lat, workLocation.lng)
+        : null;
   const distLabel = distKm !== null ? formatDistanceKm(distKm) : '';
+  const distContext =
+    listing.distanceKm != null
+      ? 'from your search location'
+      : workLocation
+        ? `from ${workLocation.label}`
+        : '';
 
   return (
     <Surface className="flex flex-col overflow-hidden transition-shadow hover:shadow-md">
@@ -221,11 +229,11 @@ export function ListingCard({ listing, workLocation = null, onViewListing }) {
           {listing.furnishing ? ` · ${formatFurnishing(listing.furnishing)}` : ''}
         </p>
 
-        {distLabel && workLocation ? (
+        {distLabel ? (
           <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-success-foreground">
             <Navigation className="size-3" aria-hidden="true" />
             <span>
-              ~{distLabel} from {workLocation.label}
+              ~{distLabel} {distContext}
             </span>
           </p>
         ) : null}

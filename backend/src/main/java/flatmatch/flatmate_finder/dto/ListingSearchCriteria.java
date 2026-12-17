@@ -21,5 +21,10 @@ public class ListingSearchCriteria {
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate availableBy;
+
+    private Double lat;
+    private Double lng;
+    private Integer radiusKm;
+    private Boolean useMyLocation;
 }
 

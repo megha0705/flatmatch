@@ -59,6 +59,7 @@ const GENDER_ALLOWED_OPTIONS = [
 
 export default function ListingFormPage({
   initialListing = null,
+  locationSetup = null,
   defaultCity = 'Bengaluru',
   onCancel,
   onSaved,
@@ -67,8 +68,10 @@ export default function ListingFormPage({
   const isEditing = Boolean(initialListing?.id);
   const todayStr = new Date().toISOString().split('T')[0];
 
+  const resolvedDefaultCity = initialListing?.city || locationSetup?.city || defaultCity || 'Bengaluru';
+
   const [title, setTitle] = useState(initialListing?.title || '');
-  const [city, setCity] = useState(initialListing?.city || defaultCity || 'Bengaluru');
+  const [city, setCity] = useState(resolvedDefaultCity);
   const [locality, setLocality] = useState(initialListing?.locality || '');
   const [addressHint, setAddressHint] = useState(initialListing?.addressHint || '');
   const [rentPerPerson, setRentPerPerson] = useState(
@@ -96,15 +99,22 @@ export default function ListingFormPage({
   );
   const [description, setDescription] = useState(initialListing?.description || '');
 
-  const [coords, setCoords] = useState(() =>
-    initialListing?.lat != null && initialListing?.lng != null
-      ? { lat: Number(initialListing.lat), lng: Number(initialListing.lng) }
-      : getCityCoords(initialListing?.city || defaultCity || 'Bengaluru')
-  );
+  const [coords, setCoords] = useState(() => {
+    if (initialListing?.lat != null && initialListing?.lng != null) {
+      return { lat: Number(initialListing.lat), lng: Number(initialListing.lng) };
+    }
+    if (locationSetup?.latitude != null && locationSetup?.longitude != null) {
+      return { lat: Number(locationSetup.latitude), lng: Number(locationSetup.longitude) };
+    }
+    return getCityCoords(resolvedDefaultCity);
+  });
   const [hasCustomPin, setHasCustomPin] = useState(
-    Boolean(initialListing?.lat != null && initialListing?.lng != null)
+    Boolean(
+      (initialListing?.lat != null && initialListing?.lng != null) ||
+      (locationSetup?.latitude != null && locationSetup?.longitude != null)
+    )
   );
-  const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [showLocationPicker, setShowLocationPicker] = useState(true);
 
   const [existingPhotos, setExistingPhotos] = useState(initialListing?.photos || []);
   const [photoFiles, setPhotoFiles] = useState([]);
@@ -392,7 +402,7 @@ export default function ListingFormPage({
                   zoom={12}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Click or drag the pin. Coordinates are rounded (~100 m) on the server for privacy.
+                  Click or drag the pin to mark where the flat is. We never show your exact pin to other users — only an approximate neighborhood area.
                 </p>
               </div>
             ) : null}

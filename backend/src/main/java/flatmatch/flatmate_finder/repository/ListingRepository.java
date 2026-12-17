@@ -32,4 +32,30 @@ public interface ListingRepository extends JpaRepository<Listing, UUID>, JpaSpec
             @Param("minBudget") int minBudget,
             @Param("maxBudget") int maxBudget,
             @Param("active") ListingStatus active);
+
+    @Query("""
+        select l from Listing l
+        where l.owner.id in :ownerIds
+          and l.status = :active
+          and l.spotsAvailable > 0
+          and l.rentPerPerson between :minBudget and :maxBudget
+          and l.lat is not null
+          and l.lng is not null
+          and l.lat between :minLat and :maxLat
+          and (
+              (:wraps = false and l.lng between :minLng and :maxLng)
+              or (:wraps = true and (l.lng >= :minLng or l.lng <= :maxLng))
+          )
+        order by l.rentPerPerson asc, l.createdAt desc
+        """)
+    List<Listing> findMatchingListingsInBox(
+            @Param("ownerIds") Collection<UUID> ownerIds,
+            @Param("minBudget") int minBudget,
+            @Param("maxBudget") int maxBudget,
+            @Param("active") ListingStatus active,
+            @Param("minLat") double minLat,
+            @Param("maxLat") double maxLat,
+            @Param("minLng") double minLng,
+            @Param("maxLng") double maxLng,
+            @Param("wraps") boolean wraps);
 }

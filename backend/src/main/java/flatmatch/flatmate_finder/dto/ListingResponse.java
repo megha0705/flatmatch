@@ -34,6 +34,7 @@ public class ListingResponse{
         OwnerSummary owner;
         boolean ownedByMe;
         Instant createdAt;
+        Double distanceKm;
 }
 
     // never expose the owner's email

@@ -81,6 +81,10 @@ public class PreferencesService {
         prefs.setDealBreakers(dealBreakers);
 
         prefs = preferencesRepository.save(prefs);
+        if (me.getLookingFor() != req.getLookingFor()) {
+            me.setLookingFor(req.getLookingFor());
+            userRepository.save(me);
+        }
         return toResponse(prefs);
     }
 

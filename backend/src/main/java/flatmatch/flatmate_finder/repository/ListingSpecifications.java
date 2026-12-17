@@ -4,6 +4,7 @@ import flatmatch.flatmate_finder.dto.ListingSearchCriteria;
 import flatmatch.flatmate_finder.entity.Block;
 import flatmatch.flatmate_finder.entity.Listing;
 import flatmatch.flatmate_finder.entity.enums.ListingStatus;
+import flatmatch.flatmate_finder.util.GeoUtils;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
@@ -15,11 +16,31 @@ import java.util.UUID;
 public class ListingSpecifications {
 
     public static Specification<Listing> search(ListingSearchCriteria criteria, UUID meId) {
+        return search(criteria, meId, null);
+    }
+
+    public static Specification<Listing> search(ListingSearchCriteria criteria, UUID meId, GeoUtils.BoundingBox bbox) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
             // only active listings
             predicates.add(cb.equal(root.get("status"), ListingStatus.ACTIVE));
+
+            if (bbox != null) {
+                predicates.add(cb.isNotNull(root.get("lat")));
+                predicates.add(cb.isNotNull(root.get("lng")));
+                predicates.add(cb.between(root.get("lat"), bbox.minLat(), bbox.maxLat()));
+                if (!bbox.fullLongitudeRange()) {
+                    if (bbox.wrapsAntimeridian()) {
+                        predicates.add(cb.or(
+                                cb.greaterThanOrEqualTo(root.get("lng"), bbox.minLng()),
+                                cb.lessThanOrEqualTo(root.get("lng"), bbox.maxLng())
+                        ));
+                    } else {
+                        predicates.add(cb.between(root.get("lng"), bbox.minLng(), bbox.maxLng()));
+                    }
+                }
+            }
 
             if (criteria != null) {
                 if (criteria.getCity() != null && !criteria.getCity().isBlank()) {

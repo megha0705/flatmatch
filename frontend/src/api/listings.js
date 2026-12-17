@@ -57,6 +57,16 @@ export async function searchListings(criteria = {}, page = 0, size = 12, sort = 
   if (criteria.furnishing && criteria.furnishing !== 'ALL') params.append('furnishing', criteria.furnishing);
   if (criteria.genderAllowed && criteria.genderAllowed !== 'ALL') params.append('genderAllowed', criteria.genderAllowed);
   if (criteria.availableBy) params.append('availableBy', criteria.availableBy);
+  if (criteria.lat !== undefined && criteria.lat !== null && criteria.lng !== undefined && criteria.lng !== null) {
+    params.append('lat', criteria.lat);
+    params.append('lng', criteria.lng);
+  }
+  if (criteria.radiusKm !== undefined && criteria.radiusKm !== null && criteria.radiusKm !== '') {
+    params.append('radiusKm', criteria.radiusKm);
+  }
+  if (criteria.useMyLocation !== undefined && criteria.useMyLocation !== null) {
+    params.append('useMyLocation', String(Boolean(criteria.useMyLocation)));
+  }
 
   params.append('page', Math.max(0, Number(page) || 0));
   params.append('size', Math.min(Math.max(1, Number(size) || 12), 50));

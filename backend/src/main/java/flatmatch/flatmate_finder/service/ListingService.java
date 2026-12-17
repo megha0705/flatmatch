@@ -6,7 +6,9 @@ import flatmatch.flatmate_finder.entity.ListingPhoto;
 import flatmatch.flatmate_finder.entity.Profile;
 import flatmatch.flatmate_finder.entity.User;
 import flatmatch.flatmate_finder.entity.enums.ListingStatus;
+import flatmatch.flatmate_finder.entity.enums.LookingFor;
 import flatmatch.flatmate_finder.repository.*;
+import flatmatch.flatmate_finder.util.GeoUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -79,21 +81,108 @@ public class ListingService {
                 || blockRepository.existsBetween(me.getId(), ownerId))) {
             throw notFound();
         }
-        return toResponse(listing, me.getId());
+        return toResponse(listing, me.getId(), me.getLatitude(), me.getLongitude());
     }
 
     @Transactional(readOnly = true)
     public PageResponse<ListingResponse> search(ListingSearchCriteria criteria,
                                                 String email, Pageable pageable) {
+        return search(criteria, email, pageable, "newest", "desc");
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ListingResponse> search(ListingSearchCriteria criteria,
+                                                String email, Pageable pageable,
+                                                String sort, String direction) {
         User me = email != null ? currentUser(email) : null;
         UUID meId = me != null ? me.getId() : null;
         if (criteria != null && criteria.getMinRent() != null && criteria.getMaxRent() != null
                 && criteria.getMinRent() > criteria.getMaxRent()) {
             throw bad("minRent cannot be greater than maxRent");
         }
+        if (criteria != null && (criteria.getLat() == null) != (criteria.getLng() == null)) {
+            throw bad("Provide both lat and lng, or neither");
+        }
+
+        GeoFilter geo = resolveGeoFilter(criteria, me);
+        if (geo != null) {
+            GeoUtils.BoundingBox bbox = GeoUtils.boundingBox(geo.lat(), geo.lng(), geo.radiusKm());
+            List<Listing> candidates = listingRepository.findAll(
+                    ListingSpecifications.search(criteria, meId, bbox), pageable.getSort());
+
+            List<Listing> inRadius = new ArrayList<>(candidates.stream()
+                    .filter(l -> l.hasLocation()
+                            && GeoUtils.haversineKm(geo.lat(), geo.lng(), l.getLat(), l.getLng()) <= geo.radiusKm())
+                    .toList());
+
+            if ("distance".equalsIgnoreCase(sort)) {
+                Comparator<Listing> byDistance = Comparator
+                        .comparingDouble((Listing l) -> GeoUtils.haversineKm(geo.lat(), geo.lng(), l.getLat(), l.getLng()))
+                        .thenComparing(Listing::getId);
+                if ("desc".equalsIgnoreCase(direction)) {
+                    byDistance = byDistance.reversed();
+                }
+                inRadius.sort(byDistance);
+            }
+
+            int total = inRadius.size();
+            int pageNum = pageable.getPageNumber();
+            int pageSize = pageable.getPageSize();
+            int from = (int) Math.min((long) pageNum * pageSize, total);
+            int to = Math.min(from + pageSize, total);
+            int totalPages = (int) Math.ceil(total / (double) pageSize);
+
+            List<Listing> slice = inRadius.subList(from, to);
+            return new PageResponse<>(
+                    toResponses(slice, meId, geo.lat(), geo.lng()),
+                    pageNum, pageSize, total, totalPages);
+        }
+
+        Double refLat = me != null ? me.getLatitude() : null;
+        Double refLng = me != null ? me.getLongitude() : null;
         Page<Listing> page = listingRepository.findAll(
-                ListingSpecifications.search(criteria, meId), pageable);
-        return PageResponse.of(page, toResponses(page.getContent(), meId));
+                ListingSpecifications.search(criteria, meId, null), pageable);
+        return PageResponse.of(page, toResponses(page.getContent(), meId, refLat, refLng));
+    }
+
+    private record GeoFilter(double lat, double lng, double radiusKm) {
+    }
+
+    private GeoFilter resolveGeoFilter(ListingSearchCriteria criteria, User me) {
+        if (criteria != null && criteria.getLat() != null && criteria.getLng() != null) {
+            int radius = criteria.getRadiusKm() != null
+                    ? criteria.getRadiusKm()
+                    : (me != null && me.getRadiusKm() != null ? me.getRadiusKm() : GeoUtils.DEFAULT_RADIUS_KM);
+            validateRadius(radius);
+            return new GeoFilter(criteria.getLat(), criteria.getLng(), radius);
+        }
+
+        if (criteria != null && criteria.getRadiusKm() != null) {
+            if (me == null || me.getLatitude() == null || me.getLongitude() == null) {
+                throw bad("Provide lat and lng when filtering by radiusKm");
+            }
+            validateRadius(criteria.getRadiusKm());
+            return new GeoFilter(me.getLatitude(), me.getLongitude(), criteria.getRadiusKm());
+        }
+
+        boolean explicitDisable = criteria != null && Boolean.FALSE.equals(criteria.getUseMyLocation());
+        boolean explicitUseSaved = criteria != null && Boolean.TRUE.equals(criteria.getUseMyLocation());
+        boolean hasCityOverride = criteria != null && criteria.getCity() != null && !criteria.getCity().isBlank();
+
+        if (!explicitDisable && me != null && me.getLatitude() != null && me.getLongitude() != null) {
+            boolean isSeekerDefault = me.getLookingFor() == LookingFor.NEED_ROOM && !hasCityOverride;
+            if (explicitUseSaved || isSeekerDefault) {
+                int radius = me.getRadiusKm() != null ? me.getRadiusKm() : GeoUtils.DEFAULT_RADIUS_KM;
+                return new GeoFilter(me.getLatitude(), me.getLongitude(), radius);
+            }
+        }
+        return null;
+    }
+
+    private static void validateRadius(int radiusKm) {
+        if (radiusKm < 1 || radiusKm > 100) {
+            throw bad("radiusKm must be between 1 and 100");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -244,9 +333,10 @@ public class ListingService {
         l.setCity(r.getCity().trim());
         l.setLocality(r.getLocality().trim());
         l.setAddressHint(blankToNull(r.getAddressHint()));
-        // rounded to 3 decimals (about 100 m) so exact home locations are never stored
-        l.setLat(round(r.getLat()));
-        l.setLng(round(r.getLng()));
+        // store host pin with high precision for accurate radius filtering;
+        // non-owners receive obfuscated coordinates in API responses
+        l.setLat(GeoUtils.round5(r.getLat()));
+        l.setLng(GeoUtils.round5(r.getLng()));
         l.setRentPerPerson(r.getRentPerPerson());
         l.setDeposit(r.getDeposit());
         l.setRoomType(r.getRoomType());
@@ -263,11 +353,19 @@ public class ListingService {
     }
 
     private ListingResponse toResponse(Listing listing, UUID meId) {
-        return toResponses(List.of(listing), meId).get(0);
+        return toResponses(List.of(listing), meId, null, null).get(0);
+    }
+
+    private ListingResponse toResponse(Listing listing, UUID meId, Double refLat, Double refLng) {
+        return toResponses(List.of(listing), meId, refLat, refLng).get(0);
     }
 
     // loads all owners and profiles with 2 queries, not 2 per listing
     private List<ListingResponse> toResponses(List<Listing> listings, UUID meId) {
+        return toResponses(listings, meId, null, null);
+    }
+
+    private List<ListingResponse> toResponses(List<Listing> listings, UUID meId, Double refLat, Double refLng) {
         Set<UUID> ownerIds = listings.stream()
                 .map(l -> l.getOwner().getId()).collect(Collectors.toSet());
         Map<UUID, User> users = userRepository.findAllById(ownerIds).stream()
@@ -279,9 +377,25 @@ public class ListingService {
             UUID ownerId = l.getOwner().getId();
             User owner = users.get(ownerId);
             Profile profile = profiles.get(ownerId);
+            boolean ownedByMe = ownerId.equals(meId);
+
+            Double responseLat = l.getLat();
+            Double responseLng = l.getLng();
+            if (!ownedByMe && l.hasLocation()) {
+                double[] approx = GeoUtils.obfuscateForDisplay(l.getId(), l.getLat(), l.getLng());
+                responseLat = approx[0];
+                responseLng = approx[1];
+            }
+
+            Double distanceKm = null;
+            if (refLat != null && refLng != null && l.hasLocation()) {
+                double raw = GeoUtils.haversineKm(refLat, refLng, l.getLat(), l.getLng());
+                distanceKm = Math.round(raw * 10.0) / 10.0;
+            }
+
             return new ListingResponse(
                     l.getId(), l.getTitle(), l.getDescription(), l.getCity(), l.getLocality(),
-                    l.getAddressHint(), l.getLat(), l.getLng(), l.getRentPerPerson(), l.getDeposit(),
+                    l.getAddressHint(), responseLat, responseLng, l.getRentPerPerson(), l.getDeposit(),
                     l.getRoomType(), l.getFurnishing(), l.getGenderAllowed(),
                     l.getCurrentFlatmates(), l.getSpotsAvailable(), List.copyOf(l.getAmenities()),
                     l.getAvailableFrom(), l.getStatus(),
@@ -292,8 +406,9 @@ public class ListingService {
                             ownerId,
                             profile != null ? profile.getName() : "Unknown",
                             owner != null && owner.isEmailVerified()),
-                    ownerId.equals(meId),
-                    l.getCreatedAt());
+                    ownedByMe,
+                    l.getCreatedAt(),
+                    distanceKm);
         }).toList();
     }
 

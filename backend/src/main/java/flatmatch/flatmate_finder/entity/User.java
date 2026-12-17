@@ -38,6 +38,25 @@ public class User extends BaseEntity {
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified = false;
 
+    @Enumerated(STRING)
+    @Column(name = "looking_for")
+    private LookingFor lookingFor;
+
+    @Column(name = "location_city")
+    private String locationCity;
+
+    @Column(name = "latitude")
+    private Double latitude;
+
+    @Column(name = "longitude")
+    private Double longitude;
+
+    @Column(name = "radius_km")
+    private Integer radiusKm;
+
+    @Column(name = "location_configured", nullable = false)
+    @Builder.Default
+    private boolean locationConfigured = false;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

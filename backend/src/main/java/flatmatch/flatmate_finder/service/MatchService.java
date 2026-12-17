@@ -13,6 +13,7 @@ import flatmatch.flatmate_finder.repository.ListingRepository;
 import flatmatch.flatmate_finder.repository.PreferencesRepository;
 import flatmatch.flatmate_finder.repository.ProfileRepository;
 import flatmatch.flatmate_finder.repository.UserRepository;
+import flatmatch.flatmate_finder.util.GeoUtils;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -86,10 +87,36 @@ public class MatchService {
         List<UUID> hostIds = hosts.stream().map(Preferences::getUserId).toList();
         Map<UUID, Profile> profiles = profileRepository.findAllById(hostIds).stream()
                 .collect(Collectors.toMap(Profile::getUserId, Function.identity()));
+
+        User seekerUser = seeker.getUser();
+        Double seekerLat = seekerUser.getLatitude();
+        Double seekerLng = seekerUser.getLongitude();
+        Integer seekerRadius = seekerUser.getRadiusKm();
+        boolean enforceRadius = seekerLat != null && seekerLng != null;
+        int effectiveRadiusKm = seekerRadius != null ? seekerRadius : GeoUtils.DEFAULT_RADIUS_KM;
+
+        List<Listing> candidateListings;
+        if (enforceRadius) {
+            GeoUtils.BoundingBox bbox = GeoUtils.boundingBox(seekerLat, seekerLng, effectiveRadiusKm);
+            if (bbox.fullLongitudeRange()) {
+                candidateListings = listingRepository.findMatchingListings(
+                        hostIds, myPrefs.getBudgetMin(), myPrefs.getBudgetMax(), ListingStatus.ACTIVE);
+            } else {
+                candidateListings = listingRepository.findMatchingListingsInBox(
+                        hostIds, myPrefs.getBudgetMin(), myPrefs.getBudgetMax(), ListingStatus.ACTIVE,
+                        bbox.minLat(), bbox.maxLat(), bbox.minLng(), bbox.maxLng(), bbox.wrapsAntimeridian());
+            }
+            candidateListings = candidateListings.stream()
+                    .filter(l -> l.hasLocation()
+                            && GeoUtils.haversineKm(seekerLat, seekerLng, l.getLat(), l.getLng()) <= effectiveRadiusKm)
+                    .toList();
+        } else {
+            candidateListings = listingRepository.findMatchingListings(
+                    hostIds, myPrefs.getBudgetMin(), myPrefs.getBudgetMax(), ListingStatus.ACTIVE);
+        }
+
         // listings come back cheapest first, so the first one per host is the cheapest fit
-        Map<UUID, List<Listing>> listings = listingRepository.findMatchingListings(
-                        hostIds,
-                        myPrefs.getBudgetMin(), myPrefs.getBudgetMax(), ListingStatus.ACTIVE).stream()
+        Map<UUID, List<Listing>> listings = candidateListings.stream()
                 .collect(Collectors.groupingBy(l -> l.getOwner().getId()));
 
         // 3. score each candidate with the pure evaluator
@@ -97,7 +124,7 @@ public class MatchService {
         for (Preferences host : hosts) {
             Profile hostProfile = profiles.get(host.getUserId());
             List<Listing> listing = listings.get(host.getUserId());
-            if (hostProfile == null || listing == null) {
+            if (hostProfile == null || listing == null || listing.isEmpty()) {
                 continue;
             }
 
@@ -110,7 +137,7 @@ public class MatchService {
             if (!result.isEligible()) {
                 continue;
             }
-            results.add(toResponse(result, hostProfile, listing));
+            results.add(toResponse(result, hostProfile, listing, seekerLat, seekerLng));
         }
 
         // 4. best score first; cheaper room, then id, break ties so pages stay stable
@@ -136,7 +163,8 @@ public class MatchService {
         return new Seeker(me, profile, prefs);
     }
 
-    private static MatchResponse toResponse(MatchResult result, Profile hostProfile, List<Listing> hostListings) {
+    private static MatchResponse toResponse(MatchResult result, Profile hostProfile, List<Listing> hostListings,
+                                            Double seekerLat, Double seekerLng) {
         List<MatchFactorResponse> factors = result.getFactors().stream()
                 .map(f -> MatchFactorResponse.builder()
                         .label(f.getLabel())
@@ -148,7 +176,7 @@ public class MatchService {
 
         List<MatchListingSummary> listingSummaries = hostListings.stream()
                 .limit(MAX_LISTINGS_PER_MATCH)
-                .map(MatchService::toListingSummary)
+                .map(l -> toListingSummary(l, seekerLat, seekerLng))
                 .toList();
 
         return MatchResponse.builder()
@@ -168,8 +196,13 @@ public class MatchService {
                 .build();
     }
 
-    private static MatchListingSummary toListingSummary(Listing listing) {
+    private static MatchListingSummary toListingSummary(Listing listing, Double seekerLat, Double seekerLng) {
         String firstPhoto = listing.getPhotos().isEmpty() ? null : listing.getPhotos().get(0).getUrl();
+        Double distanceKm = null;
+        if (seekerLat != null && seekerLng != null && listing.hasLocation()) {
+            double raw = GeoUtils.haversineKm(seekerLat, seekerLng, listing.getLat(), listing.getLng());
+            distanceKm = Math.round(raw * 10.0) / 10.0;
+        }
         return MatchListingSummary.builder()
                 .id(listing.getId())
                 .title(listing.getTitle())
@@ -179,6 +212,7 @@ public class MatchService {
                 .availableFrom(listing.getAvailableFrom())
                 .spotsAvailable(listing.getSpotsAvailable())
                 .photoUrl(firstPhoto)
+                .distanceKm(distanceKm)
                 .build();
     }
     private static ResponseStatusException bad(String message) {

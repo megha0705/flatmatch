@@ -24,6 +24,7 @@ import {
   formatSpots,
 } from '../../utils/formatters';
 import { EmailVerifiedPill, InitialAvatar, ScoreRing, Surface } from '../common/SharedUI';
+import { formatDistanceKm } from '../../utils/geo';
 
 const BAND_BADGE_CLASS = {
   GREAT: 'border-success-foreground/25 bg-success/40 text-success-foreground',
@@ -154,6 +155,9 @@ export default function RoomieMatchCard({
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {formatIndianPrice(primaryListing.rentPerPerson)}/mo
+                  {primaryListing.distanceKm != null
+                    ? ` · ~${formatDistanceKm(primaryListing.distanceKm)} away`
+                    : ''}
                   {primaryListing.availableFrom
                     ? ` · Available ${formatDate(primaryListing.availableFrom)}`
                     : ''}
