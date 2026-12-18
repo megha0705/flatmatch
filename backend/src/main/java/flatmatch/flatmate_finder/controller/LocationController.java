@@ -2,7 +2,6 @@ package flatmatch.flatmate_finder.controller;
 
 import flatmatch.flatmate_finder.dto.LocationRequest;
 import flatmatch.flatmate_finder.dto.LocationResponse;
-import flatmatch.flatmate_finder.entity.enums.LookingFor;
 import flatmatch.flatmate_finder.service.LocationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -27,9 +26,7 @@ public class LocationController {
     }
 
     @PostMapping("/me/skip")
-    public LocationResponse skip(
-            @RequestParam(required = false) LookingFor lookingFor,
-            Authentication auth) {
-        return locationService.skip(auth.getName(), lookingFor);
+    public LocationResponse skip(Authentication auth) {
+        return locationService.skip(auth.getName());
     }
 }

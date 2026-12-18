@@ -1,5 +1,7 @@
 package flatmatch.flatmate_finder.controller;
 
+import flatmatch.flatmate_finder.dto.LookingForRequest;
+import flatmatch.flatmate_finder.dto.LookingForResponse;
 import flatmatch.flatmate_finder.dto.PreferencesRequest;
 import flatmatch.flatmate_finder.dto.PreferencesResponse;
 import flatmatch.flatmate_finder.service.PreferencesService;
@@ -24,5 +26,11 @@ public class PreferencesController {
     public PreferencesResponse save(@Valid @RequestBody PreferencesRequest request,
                                     Authentication auth) {
         return preferencesService.save(auth.getName(), request);
+    }
+
+    @PutMapping("/me/looking-for")
+    public LookingForResponse setLookingFor(@Valid @RequestBody LookingForRequest request,
+                                            Authentication auth) {
+        return preferencesService.setLookingFor(auth.getName(), request.lookingFor());
     }
 }

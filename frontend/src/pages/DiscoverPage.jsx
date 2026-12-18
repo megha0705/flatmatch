@@ -37,14 +37,17 @@ const SORT_OPTIONS = [
 
 export default function RoomieDiscoverView({
   isAuthenticated = false,
+  mode = null,
   locationSetup = null,
   onLocationUpdated = null,
   workLocation = null,
   defaultCity = '',
   onViewListing,
 }) {
+  const savedMode = mode || locationSetup?.lookingFor || null;
+  const isSeeker = savedMode === 'NEED_ROOM';
   const hasSavedGeo =
-    locationSetup?.latitude != null && locationSetup?.longitude != null;
+    isSeeker && locationSetup?.latitude != null && locationSetup?.longitude != null;
 
   const [city, setCity] = useState(
     hasSavedGeo ? (locationSetup.city || DEFAULT_CITY) : (defaultCity || 'All')
@@ -93,6 +96,7 @@ export default function RoomieDiscoverView({
     }
   }, [
     hasEditedArea,
+    isSeeker,
     locationSetup?.city,
     locationSetup?.latitude,
     locationSetup?.longitude,
@@ -117,7 +121,7 @@ export default function RoomieDiscoverView({
       setLoading(true);
       setError('');
       try {
-        const usingRadius = radiusKm != null && searchCoords?.lat != null && searchCoords?.lng != null;
+        const usingRadius = isSeeker && radiusKm != null && searchCoords?.lat != null && searchCoords?.lng != null;
         const effectiveSort =
           !usingRadius && activeSort.sort === 'distance' ? SORT_OPTIONS[0] : activeSort;
 
@@ -161,6 +165,7 @@ export default function RoomieDiscoverView({
     };
   }, [
     city,
+    isSeeker,
     searchCoords?.lat,
     searchCoords?.lng,
     radiusKm,
@@ -178,7 +183,7 @@ export default function RoomieDiscoverView({
 
   const resetFilters = () => {
     setHasEditedArea(false);
-    if (locationSetup?.latitude != null && locationSetup?.longitude != null) {
+    if (isSeeker && locationSetup?.latitude != null && locationSetup?.longitude != null) {
       setCity(locationSetup.city || DEFAULT_CITY);
       setSearchCoords({
         lat: Number(locationSetup.latitude),
@@ -187,6 +192,7 @@ export default function RoomieDiscoverView({
       setRadiusKm(locationSetup.radiusKm ?? 10);
     } else {
       setCity('All');
+      setSearchCoords(getCityCoords(defaultCity || DEFAULT_CITY));
       setRadiusKm(null);
     }
     setLocality('');
@@ -201,16 +207,20 @@ export default function RoomieDiscoverView({
   };
 
   const handleSaveAsDefaultArea = async () => {
-    if (!isAuthenticated || !searchCoords) return;
+    if (!isAuthenticated || !isSeeker || !searchCoords) return;
+    const selectedRadius = Number(radiusKm);
+    if (!RADIUS_PRESETS_KM.includes(selectedRadius)) {
+      setAreaSavedNotice('Choose a 2, 5, or 10 km radius to save a new default area.');
+      return;
+    }
     setSavingDefaultArea(true);
     setAreaSavedNotice('');
     try {
       const saved = await saveLocationSetup({
-        lookingFor: locationSetup?.lookingFor || 'NEED_ROOM',
         city: city && city !== 'All' ? city : DEFAULT_CITY,
         latitude: Number(searchCoords.lat),
         longitude: Number(searchCoords.lng),
-        radiusKm: radiusKm != null ? Number(radiusKm) : 10,
+        radiusKm: selectedRadius,
       });
       onLocationUpdated?.(saved);
       setAreaSavedNotice('Saved as your default search area.');
@@ -222,7 +232,7 @@ export default function RoomieDiscoverView({
   };
 
   const mapCenter = useMemo(() => {
-    if (radiusKm != null && searchCoords?.lat != null && searchCoords?.lng != null) {
+    if (isSeeker && radiusKm != null && searchCoords?.lat != null && searchCoords?.lng != null) {
       return [searchCoords.lat, searchCoords.lng];
     }
     if (workLocation?.lat != null && workLocation?.lng != null) {
@@ -230,10 +240,10 @@ export default function RoomieDiscoverView({
     }
     const coords = getCityCoords(city !== 'All' ? city : DEFAULT_CITY);
     return [coords.lat, coords.lng];
-  }, [radiusKm, searchCoords, workLocation, city]);
+  }, [isSeeker, radiusKm, searchCoords, workLocation, city]);
 
   const searchArea = useMemo(() => {
-    if (radiusKm != null && searchCoords?.lat != null && searchCoords?.lng != null) {
+    if (isSeeker && radiusKm != null && searchCoords?.lat != null && searchCoords?.lng != null) {
       return {
         lat: searchCoords.lat,
         lng: searchCoords.lng,
@@ -242,7 +252,7 @@ export default function RoomieDiscoverView({
       };
     }
     return null;
-  }, [radiusKm, searchCoords, city]);
+  }, [isSeeker, radiusKm, searchCoords, city]);
 
   return (
     <div>
@@ -332,62 +342,68 @@ export default function RoomieDiscoverView({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
-          <span className="mr-1 text-xs font-semibold text-muted-foreground">Radius</span>
-          {RADIUS_PRESETS_KM.map((km) => (
+        {isSeeker ? (
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+            <span className="mr-1 text-xs font-semibold text-muted-foreground">Radius</span>
+            {RADIUS_PRESETS_KM.map((km) => (
+              <Button
+                key={km}
+                type="button"
+                className="min-h-[36px] rounded-full px-3 text-xs"
+                onClick={() => {
+                  setHasEditedArea(true);
+                  if (!searchCoords?.lat || !searchCoords?.lng) {
+                    setSearchCoords(getCityCoords(city !== 'All' ? city : DEFAULT_CITY));
+                  }
+                  setRadiusKm(km);
+                  setPage(0);
+                }}
+                variant={Number(radiusKm) === km ? 'default' : 'outline'}
+              >
+                {km} km
+              </Button>
+            ))}
             <Button
-              key={km}
               type="button"
               className="min-h-[36px] rounded-full px-3 text-xs"
               onClick={() => {
                 setHasEditedArea(true);
-                if (!searchCoords?.lat || !searchCoords?.lng) {
-                  setSearchCoords(getCityCoords(city !== 'All' ? city : DEFAULT_CITY));
-                }
-                setRadiusKm(km);
+                setRadiusKm(null);
                 setPage(0);
               }}
-              variant={Number(radiusKm) === km ? 'default' : 'outline'}
+              variant={radiusKm == null ? 'default' : 'outline'}
             >
-              {km} km
+              Any distance
             </Button>
-          ))}
-          <Button
-            type="button"
-            className="min-h-[36px] rounded-full px-3 text-xs"
-            onClick={() => {
-              setHasEditedArea(true);
-              setRadiusKm(null);
-              setPage(0);
-            }}
-            variant={radiusKm == null ? 'default' : 'outline'}
-          >
-            Any distance
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setAreaSavedNotice('');
-              setShowAreaPicker((v) => !v);
-            }}
-            className="min-h-[36px] rounded-full px-3 text-xs text-primary"
-          >
-            <MapPin aria-hidden="true" className="size-3.5" />
-            {showAreaPicker ? 'Hide area pin' : 'Change search pin'}
-          </Button>
-        </div>
+            {radiusKm != null && !RADIUS_PRESETS_KM.includes(Number(radiusKm)) ? (
+              <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">
+                Saved: {radiusKm} km
+              </span>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setAreaSavedNotice('');
+                setShowAreaPicker((v) => !v);
+              }}
+              className="min-h-[36px] rounded-full px-3 text-xs text-primary"
+            >
+              <MapPin aria-hidden="true" className="size-3.5" />
+              {showAreaPicker ? 'Hide area pin' : 'Change search pin'}
+            </Button>
+          </div>
+        ) : null}
 
-        {showAreaPicker ? (
+        {isSeeker && showAreaPicker ? (
           <div className="mt-4 space-y-3 rounded-lg border border-border bg-muted/25 p-4">
             <LocationRadiusPicker
-              role="NEED_ROOM"
+              mode={savedMode}
               city={city === 'All' ? DEFAULT_CITY : city}
               latitude={searchCoords?.lat}
               longitude={searchCoords?.lng}
               radiusKm={radiusKm}
-              showRadius
               allowAnyDistance
               mapHeightClass="h-52"
               onChange={(next) => {

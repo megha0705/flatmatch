@@ -49,13 +49,13 @@ export default function RoomieLifestyleView({
   isAuthenticated,
   preferences,
   loading,
-  defaultRole = 'seeker',
+  mode = null,
   onSaved,
   onOpenAuth,
   onNotice,
 }) {
   const [lookingFor, setLookingFor] = useState(
-    preferences?.lookingFor || (defaultRole === 'host' ? 'HAVE_ROOM' : 'NEED_ROOM')
+    preferences?.lookingFor || mode || null
   );
   const [sleepSchedule, setSleepSchedule] = useState(preferences?.sleepSchedule || 'NORMAL');
   const [cleanliness, setCleanliness] = useState(
@@ -88,7 +88,7 @@ export default function RoomieLifestyleView({
 
   useEffect(() => {
     if (preferences) {
-      setLookingFor(preferences.lookingFor || 'NEED_ROOM');
+      setLookingFor(preferences.lookingFor || mode || null);
       setSleepSchedule(preferences.sleepSchedule || 'NORMAL');
       setCleanliness(preferences.cleanliness != null ? preferences.cleanliness : 3);
       setNoiseLevel(preferences.noiseLevel != null ? preferences.noiseLevel : 3);
@@ -102,8 +102,10 @@ export default function RoomieLifestyleView({
       setGenderPreference(preferences.genderPreference || 'ANY');
       setMoveInDate(preferences.moveInDate || '');
       setDealBreakers(Array.isArray(preferences.dealBreakers) ? preferences.dealBreakers : []);
+    } else if (mode) {
+      setLookingFor(mode);
     }
-  }, [preferences]);
+  }, [preferences, mode]);
 
   if (!isAuthenticated) {
     return (
@@ -161,6 +163,10 @@ export default function RoomieLifestyleView({
     const minVal = Number(budgetMin);
     const maxVal = Number(budgetMax);
 
+    if (!lookingFor) {
+      setError('Choose whether you are looking for a room or hosting one.');
+      return;
+    }
     if (budgetMin === '' || Number.isNaN(minVal) || minVal < 0 || minVal > 1000000) {
       setError('Minimum budget must be between ₹0 and ₹10,00,000.');
       return;

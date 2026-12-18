@@ -184,7 +184,6 @@ export default function AppLayout() {
   const [preferencesLoading, setPreferencesLoading] = useState(Boolean(initialSession.user));
   const [locationLoading, setLocationLoading] = useState(Boolean(initialSession.user));
 
-  const [onboardingIntent, setOnboardingIntent] = useState('seeker');
   const [activeView, setActiveView] = useState('overview');
   const [notice, setNotice] = useState(
     initialSession.expiredOnBoot ? 'Your previous session expired. Please sign in again.' : ''
@@ -216,6 +215,7 @@ export default function AppLayout() {
   const [pendingListingId, setPendingListingId] = useState(null);
 
   const isAuthenticated = Boolean(user && getToken() && !isTokenExpired(getToken()));
+  const effectiveMode = preferences?.lookingFor || locationSetup?.lookingFor || null;
 
   const portalMode = useMemo(() => {
     if (!isAuthenticated) return 'guest';
@@ -227,12 +227,11 @@ export default function AppLayout() {
     ) {
       return 'onboarding';
     }
-    const role = preferences?.lookingFor || locationSetup?.lookingFor;
-    if (role === 'HAVE_ROOM') return 'host';
-    if (role === 'NEED_ROOM') return 'seeker';
+    if (effectiveMode === 'HAVE_ROOM') return 'host';
+    if (effectiveMode === 'NEED_ROOM') return 'seeker';
     if (!preferencesLoading && !locationLoading && myListings.length > 0) return 'host';
     return 'onboarding';
-  }, [isAuthenticated, preferences, preferencesLoading, locationSetup, locationLoading, myListings.length]);
+  }, [isAuthenticated, effectiveMode, preferences, preferencesLoading, locationSetup, locationLoading, myListings.length]);
 
   const handleLogout = useCallback((expiredMessage = '') => {
     logoutUser();
@@ -388,7 +387,7 @@ export default function AppLayout() {
   }, []);
 
   const loadOverviewMatches = useCallback(async () => {
-    if (!isAuthenticated || !profile || preferences?.lookingFor !== 'NEED_ROOM') {
+    if (!isAuthenticated || !profile || effectiveMode !== 'NEED_ROOM') {
       setOverviewMatches([]);
       return;
     }
@@ -404,7 +403,7 @@ export default function AppLayout() {
     } finally {
       setOverviewMatchesLoading(false);
     }
-  }, [isAuthenticated, profile, preferences]);
+  }, [isAuthenticated, profile, effectiveMode]);
 
   useEffect(() => {
     checkBackendHealth().then(setBackendOnline);
@@ -518,7 +517,7 @@ export default function AppLayout() {
       return {
         badge: 'Setup',
         label: 'Getting started',
-        subtitle: 'Choose Seeker or Host in Lifestyle & budget.',
+        subtitle: 'Choose how you will use roomie, then set your location.',
       };
     }
     return {
@@ -542,6 +541,7 @@ export default function AppLayout() {
       return (
         <OnboardingPage
           initialLocation={locationSetup}
+          mode={effectiveMode}
           onCompleted={(savedLocation) => {
             setLocationSetup(savedLocation);
             loadOverviewListings();
@@ -557,6 +557,7 @@ export default function AppLayout() {
       return (
         <DiscoverPage
           isAuthenticated={isAuthenticated}
+          mode={effectiveMode}
           locationSetup={locationSetup}
           onLocationUpdated={(savedLocation) => {
             setLocationSetup(savedLocation);
@@ -644,6 +645,7 @@ export default function AppLayout() {
           isAuthenticated={isAuthenticated}
           userEmail={user?.email || ''}
           profile={profile}
+          mode={effectiveMode}
           locationSetup={locationSetup}
           loading={profileLoading}
           onProfileUpdated={(updated) => {
@@ -668,16 +670,23 @@ export default function AppLayout() {
           isAuthenticated={isAuthenticated}
           preferences={preferences}
           loading={preferencesLoading}
-          defaultRole={portalMode === 'host' ? 'host' : portalMode === 'seeker' ? 'seeker' : onboardingIntent}
+          mode={effectiveMode}
           onSaved={(savedPrefs) => {
             setPreferences(savedPrefs);
+            setMatchesRefreshKey((k) => k + 1);
+            setActiveView('overview');
             if (savedPrefs?.lookingFor) {
               setLocationSetup((prev) =>
                 prev ? { ...prev, lookingFor: savedPrefs.lookingFor } : prev
               );
+              getLocationSetup()
+                .then((savedLocation) => {
+                  setLocationSetup(savedLocation);
+                  loadOverviewListings();
+                  setMatchesRefreshKey((k) => k + 1);
+                })
+                .catch(() => {});
             }
-            setMatchesRefreshKey((k) => k + 1);
-            setActiveView('overview');
           }}
           onOpenAuth={() => openAuth('login')}
           onNotice={setNotice}

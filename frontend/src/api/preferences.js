@@ -70,6 +70,36 @@ export async function getPreferences() {
 }
 
 /**
+ * Save only the current user's mode.
+ * Backend: PUT /api/preferences/me/looking-for (body: { lookingFor })
+ */
+export async function setLookingFor(lookingFor) {
+  const token = getToken();
+  if (!token) {
+    const err = new Error('Please sign in to choose your mode.');
+    err.status = 401;
+    throw err;
+  }
+
+  const response = await safeFetch(`${API_BASE}/me/looking-for`, {
+    method: 'PUT',
+    headers: buildAuthHeaders({ json: true }),
+    body: JSON.stringify({ lookingFor }),
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response, 'Failed to save your mode.');
+  }
+
+  const data = await response.json();
+  const cached = getCachedPreferences();
+  if (cached && data?.lookingFor) {
+    setCachedPreferences({ ...cached, lookingFor: data.lookingFor });
+  }
+  return data;
+}
+
+/**
  * Create or update current user's preferences
  * Backend: PUT /api/preferences/me
  */

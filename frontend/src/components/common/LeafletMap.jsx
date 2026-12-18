@@ -60,6 +60,7 @@ export default function LeafletMap({
   pickedLocation = null,
   pickerRadiusKm = null,
   onPickLocation = null,
+  previewLocation = null,
   approximateOnly = false,
   center = [12.9716, 77.5946],
   zoom = 12,
@@ -198,6 +199,23 @@ export default function LeafletMap({
 
     group.clearLayers();
     const bounds = [];
+
+    const hasPreview =
+      previewLocation?.lat != null &&
+      previewLocation?.lng != null &&
+      !Number.isNaN(Number(previewLocation.lat)) &&
+      !Number.isNaN(Number(previewLocation.lng));
+
+    if (hasPreview) {
+      const pLat = Number(previewLocation.lat);
+      const pLng = Number(previewLocation.lng);
+      const previewMarker = L.marker([pLat, pLng], {
+        icon: createPickerPinIcon(),
+        interactive: false,
+      });
+      previewMarker.addTo(group);
+      bounds.push([pLat, pLng]);
+    }
 
     const hasWork =
       workLocation?.lat != null &&
@@ -368,6 +386,8 @@ export default function LeafletMap({
     searchArea?.lng,
     searchArea?.radiusKm,
     searchArea?.label,
+    previewLocation?.lat,
+    previewLocation?.lng,
     approximateOnly,
     selectedListingId,
     pickerMode,

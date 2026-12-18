@@ -44,7 +44,7 @@ export async function saveLocationSetup(payload) {
   return response.json();
 }
 
-export async function skipLocationSetup(lookingFor = null) {
+export async function skipLocationSetup() {
   const token = getToken();
   if (!token) {
     const err = new Error('Please sign in to continue.');
@@ -52,8 +52,7 @@ export async function skipLocationSetup(lookingFor = null) {
     throw err;
   }
 
-  const query = lookingFor ? `?lookingFor=${encodeURIComponent(lookingFor)}` : '';
-  const response = await safeFetch(`${API_BASE}/me/skip${query}`, {
+  const response = await safeFetch(`${API_BASE}/me/skip`, {
     method: 'POST',
     headers: buildAuthHeaders({ json: true }),
   });

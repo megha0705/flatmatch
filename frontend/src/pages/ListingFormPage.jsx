@@ -15,7 +15,7 @@ import {
   deleteListingPhoto,
   updateListing,
 } from '../api/listings';
-import LeafletMap from '../components/common/LeafletMap';
+import LocationRadiusPicker from '../components/common/LocationRadiusPicker';
 import { ChoiceGroup, PageHeading, SectionHeading } from '../components/common/SharedUI';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -114,7 +114,6 @@ export default function ListingFormPage({
       (locationSetup?.latitude != null && locationSetup?.longitude != null)
     )
   );
-  const [showLocationPicker, setShowLocationPicker] = useState(true);
 
   const [existingPhotos, setExistingPhotos] = useState(initialListing?.photos || []);
   const [photoFiles, setPhotoFiles] = useState([]);
@@ -371,41 +370,28 @@ export default function ListingFormPage({
           </div>
 
           <div className="mt-5 rounded-lg border border-border bg-muted/30 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs">
-                <MapPin className="size-4 text-primary" aria-hidden="true" />
-                <span className="font-semibold text-foreground">Map pin</span>
-                <span className="text-muted-foreground">
-                  ({coords.lat.toFixed(3)}, {coords.lng.toFixed(3)})
-                </span>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setShowLocationPicker((v) => !v)}
-                className="min-h-[36px] rounded-lg text-xs"
-              >
-                {showLocationPicker ? 'Hide map' : 'Adjust pin on map'}
-              </Button>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <MapPin className="size-4 text-primary" aria-hidden="true" />
+              <span className="font-semibold text-foreground">Flat location</span>
+              <span className="text-muted-foreground">
+                ({coords.lat.toFixed(4)}, {coords.lng.toFixed(4)})
+              </span>
             </div>
-            {showLocationPicker ? (
-              <div className="space-y-1.5">
-                <LeafletMap
-                  pickerMode
-                  pickedLocation={coords}
-                  onPickLocation={(picked) => {
-                    setCoords(picked);
-                    setHasCustomPin(true);
-                  }}
-                  heightClass="h-52"
-                  zoom={12}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Click or drag the pin to mark where the flat is. We never show your exact pin to other users — only an approximate neighborhood area.
-                </p>
-              </div>
-            ) : null}
+            <LocationRadiusPicker
+              mode="HAVE_ROOM"
+              city={city}
+              latitude={coords.lat}
+              longitude={coords.lng}
+              radiusKm={null}
+              mapHeightClass="h-40"
+              onChange={(next) => {
+                setCoords({ lat: next.latitude, lng: next.longitude });
+                setHasCustomPin(true);
+              }}
+            />
+            <p className="text-xs text-muted-foreground">
+              Search for the flat’s city or area, or use your current location. We never show your exact pin to other users — only an approximate neighborhood area.
+            </p>
           </div>
         </section>
 

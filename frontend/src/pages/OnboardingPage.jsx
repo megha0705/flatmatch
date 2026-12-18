@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { AlertCircle, ArrowLeft, ArrowRight, Check, Home, MapPin, RefreshCw, Search, SkipForward } from 'lucide-react';
+import { AlertCircle, ArrowRight, Check, Home, MapPin, RefreshCw, Search, SkipForward } from 'lucide-react';
 import { saveLocationSetup, skipLocationSetup } from '../api/location';
+import { setLookingFor } from '../api/preferences';
 import LocationRadiusPicker from '../components/common/LocationRadiusPicker';
 import { PageHeading, Surface } from '../components/common/SharedUI';
 import { Button } from '../components/ui/button';
@@ -8,12 +9,13 @@ import { DEFAULT_CITY, DEFAULT_RADIUS_KM, getCityCoords } from '../utils/geo';
 
 export default function OnboardingPage({
   initialLocation = null,
+  mode = null,
   onCompleted,
   onNotice,
 }) {
-  const initialRole = initialLocation?.lookingFor || null;
-  const [step, setStep] = useState(initialRole ? 'location' : 'role');
-  const [role, setRole] = useState(initialRole || 'NEED_ROOM');
+  const savedMode = initialLocation?.lookingFor || mode || null;
+  const [step, setStep] = useState(savedMode ? 'location' : 'role');
+  const [selectedMode, setSelectedMode] = useState(savedMode);
 
   const defaultCoords = getCityCoords(initialLocation?.city || DEFAULT_CITY);
   const [locationState, setLocationState] = useState({
@@ -26,26 +28,40 @@ export default function OnboardingPage({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const handleChooseRole = (chosenRole) => {
-    setRole(chosenRole);
+  const handleChooseMode = async (chosenMode) => {
     setError('');
-    setStep('location');
+    setSaving(true);
+    try {
+      const res = await setLookingFor(chosenMode);
+      setSelectedMode(res?.lookingFor || chosenMode);
+      setStep('location');
+    } catch (err) {
+      setError(err?.message || 'Could not save your mode.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSaveLocation = async (e) => {
     e.preventDefault();
+    if (!selectedMode) {
+      setError('Choose whether you are looking for a room or hosting one first.');
+      return;
+    }
     setError('');
     setSaving(true);
     try {
-      const saved = await saveLocationSetup({
-        lookingFor: role,
+      const payload = {
         city: locationState.city?.trim() || DEFAULT_CITY,
         latitude: Number(locationState.latitude),
         longitude: Number(locationState.longitude),
-        radiusKm: role === 'NEED_ROOM' ? Number(locationState.radiusKm || DEFAULT_RADIUS_KM) : null,
-      });
+      };
+      if (selectedMode === 'NEED_ROOM') {
+        payload.radiusKm = Number(locationState.radiusKm);
+      }
+      const saved = await saveLocationSetup(payload);
       onNotice?.(
-        role === 'NEED_ROOM'
+        selectedMode === 'NEED_ROOM'
           ? `Search area saved (${saved.radiusKm} km around ${saved.city}).`
           : `Flat location saved for ${saved.city}.`
       );
@@ -57,11 +73,15 @@ export default function OnboardingPage({
     }
   };
 
-  const handleSkip = async (chosenRole = null) => {
+  const handleSkip = async () => {
+    if (!selectedMode) {
+      setError('Choose whether you are looking for a room or hosting one first.');
+      return;
+    }
     setError('');
     setSaving(true);
     try {
-      const saved = await skipLocationSetup(chosenRole || (step === 'location' ? role : null));
+      const saved = await skipLocationSetup();
       onNotice?.(`Using default city (${saved.city}). You can change your location anytime.`);
       onCompleted?.(saved);
     } catch (err) {
@@ -78,16 +98,16 @@ export default function OnboardingPage({
         title={
           step === 'role'
             ? 'Are you looking for a room, or do you have one?'
-            : role === 'NEED_ROOM'
+            : selectedMode === 'NEED_ROOM'
               ? 'Where are you looking for a room?'
               : 'Pin where your flat is'
         }
         description={
           step === 'role'
-            ? 'Tell us what brings you here so we can set up your search area or listing pin. You can change this anytime.'
-            : role === 'NEED_ROOM'
-              ? 'Pick a location on the map and choose how far you are willing to live from there.'
-              : 'Pin your flat’s approximate location so seekers nearby can discover it. We never show your exact pin to other users.'
+            ? 'Choose once to get started. You can change this later in Lifestyle & budget.'
+            : selectedMode === 'NEED_ROOM'
+              ? 'Pick your search center and choose how far you are willing to live from there.'
+              : 'Mark your flat’s approximate location so seekers nearby can discover it. Other users only see an approximate neighborhood area.'
         }
       />
 
@@ -110,7 +130,7 @@ export default function OnboardingPage({
                   <Search aria-hidden="true" />
                 </div>
                 <h2 className="font-display text-xl font-semibold text-foreground">
-                  I&apos;m looking for a room (Seeker)
+                  I&apos;m looking for a room
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
                   Pick your preferred area and search radius (2, 5, or 10 km) to see matching rooms and compatible flatmates.
@@ -119,7 +139,7 @@ export default function OnboardingPage({
               <Button
                 type="button"
                 disabled={saving}
-                onClick={() => handleChooseRole('NEED_ROOM')}
+                onClick={() => handleChooseMode('NEED_ROOM')}
                 className="min-h-[44px] w-fit rounded-lg"
               >
                 Looking for a room <ArrowRight aria-hidden="true" />
@@ -132,7 +152,7 @@ export default function OnboardingPage({
                   <Home aria-hidden="true" />
                 </div>
                 <h2 className="font-display text-xl font-semibold text-foreground">
-                  I have a room to share (Host)
+                  I have a room to share
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
                   Pin where your flat is, create room listings with photos, and connect with compatible flatmates nearby.
@@ -142,57 +162,32 @@ export default function OnboardingPage({
                 type="button"
                 variant="outline"
                 disabled={saving}
-                onClick={() => handleChooseRole('HAVE_ROOM')}
+                onClick={() => handleChooseMode('HAVE_ROOM')}
                 className="min-h-[44px] w-fit rounded-lg"
               >
                 I have a room <ArrowRight aria-hidden="true" />
               </Button>
             </Surface>
           </div>
-
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={saving}
-              onClick={() => handleSkip('NEED_ROOM')}
-              className="min-h-[44px] rounded-lg text-muted-foreground"
-            >
-              <SkipForward className="size-4" aria-hidden="true" />
-              Skip with default city ({DEFAULT_CITY})
-            </Button>
-          </div>
         </div>
       ) : (
         <Surface className="p-5 sm:p-7">
           <form onSubmit={handleSaveLocation} className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <MapPin className="size-4 text-primary" aria-hidden="true" />
-                <span>
-                  {role === 'NEED_ROOM'
-                    ? 'Seeker search location & radius'
-                    : 'Host flat pin'}
-                </span>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setStep('role')}
-                className="min-h-[36px] text-xs"
-              >
-                <ArrowLeft className="size-3.5" aria-hidden="true" /> Change role
-              </Button>
+            <div className="flex items-center gap-2 border-b border-border pb-4 text-sm font-semibold text-foreground">
+              <MapPin className="size-4 text-primary" aria-hidden="true" />
+              <span>
+                {selectedMode === 'NEED_ROOM'
+                  ? 'Seeker search location & radius'
+                  : 'Host flat location'}
+              </span>
             </div>
 
             <LocationRadiusPicker
-              role={role}
+              mode={selectedMode}
               city={locationState.city}
               latitude={locationState.latitude}
               longitude={locationState.longitude}
               radiusKm={locationState.radiusKm}
-              showRadius={role === 'NEED_ROOM'}
               mapHeightClass="h-64 sm:h-72"
               onChange={(next) => setLocationState(next)}
             />
@@ -202,7 +197,7 @@ export default function OnboardingPage({
                 type="button"
                 variant="ghost"
                 disabled={saving}
-                onClick={() => handleSkip(role)}
+                onClick={handleSkip}
                 className="min-h-[44px] rounded-lg text-muted-foreground"
               >
                 <SkipForward className="size-4" aria-hidden="true" />
@@ -217,7 +212,7 @@ export default function OnboardingPage({
                   </>
                 ) : (
                   <>
-                    {role === 'NEED_ROOM' ? 'Save & find rooms' : 'Save flat location'}
+                    {selectedMode === 'NEED_ROOM' ? 'Save & find rooms' : 'Save flat location'}
                     <Check aria-hidden="true" />
                   </>
                 )}

@@ -21,10 +21,9 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
-import LeafletMap from '../components/common/LeafletMap';
 import LocationRadiusPicker from '../components/common/LocationRadiusPicker';
 import { capitalizeWords, formatOccupation, GENDER_LABELS } from '../utils/formatters';
-import { DEFAULT_CITY, DEFAULT_RADIUS_KM, getCityCoords } from '../utils/geo';
+import { DEFAULT_CITY, DEFAULT_RADIUS_KM, RADIUS_PRESETS_KM, getCityCoords } from '../utils/geo';
 import {
   ChoiceGroup,
   EmailVerifiedPill,
@@ -51,6 +50,7 @@ export default function RoomieProfileView({
   isAuthenticated,
   userEmail,
   profile,
+  mode = null,
   locationSetup,
   loading,
   onProfileUpdated,
@@ -81,7 +81,6 @@ export default function RoomieProfileView({
   const [error, setError] = useState('');
 
   const [editingLocation, setEditingLocation] = useState(false);
-  const [locRole, setLocRole] = useState(locationSetup?.lookingFor || 'NEED_ROOM');
   const [locCity, setLocCity] = useState(locationSetup?.city || DEFAULT_CITY);
   const [locLat, setLocLat] = useState(
     locationSetup?.latitude ?? getCityCoords(locationSetup?.city || DEFAULT_CITY).lat
@@ -96,7 +95,6 @@ export default function RoomieProfileView({
   useEffect(() => {
     if (locationSetup) {
       const fallback = getCityCoords(locationSetup.city || DEFAULT_CITY);
-      setLocRole(locationSetup.lookingFor || 'NEED_ROOM');
       setLocCity(locationSetup.city || DEFAULT_CITY);
       setLocLat(locationSetup.latitude ?? fallback.lat);
       setLocLng(locationSetup.longitude ?? fallback.lng);
@@ -139,6 +137,8 @@ export default function RoomieProfileView({
       setPhotoFile(null);
     }
   }, [profile, userEmail]);
+
+  const locationMode = locationSetup?.lookingFor || mode || null;
 
   if (!isAuthenticated) {
     return (
@@ -288,18 +288,33 @@ export default function RoomieProfileView({
   const handleSaveLocationSettings = async (e) => {
     e.preventDefault();
     setLocError('');
+    if (!locationMode) {
+      setLocError('Choose whether you are looking for a room or hosting one in Lifestyle & budget first.');
+      return;
+    }
+    if (locationMode === 'NEED_ROOM' && !RADIUS_PRESETS_KM.includes(Number(locRadiusKm))) {
+      setLocError('Choose a search radius of 2, 5, or 10 km to save your location.');
+      return;
+    }
+
     setLocSaving(true);
     try {
-      const saved = await saveLocationSetup({
-        lookingFor: locRole,
+      const payload = {
         city: locCity?.trim() || DEFAULT_CITY,
         latitude: Number(locLat),
         longitude: Number(locLng),
-        radiusKm: locRole === 'NEED_ROOM' ? Number(locRadiusKm || DEFAULT_RADIUS_KM) : null,
-      });
+      };
+      if (locationMode === 'NEED_ROOM') {
+        payload.radiusKm = Number(locRadiusKm);
+      }
+      const saved = await saveLocationSetup(payload);
       onLocationUpdated?.(saved);
       setEditingLocation(false);
-      onNotice?.('Your location and radius settings have been updated.');
+      onNotice?.(
+        locationMode === 'NEED_ROOM'
+          ? 'Your search location has been updated.'
+          : 'Your flat location has been updated.'
+      );
     } catch (err) {
       setLocError(err?.message || 'Failed to update location settings.');
     } finally {
@@ -529,7 +544,7 @@ export default function RoomieProfileView({
                     className="min-h-[36px] rounded-lg text-xs"
                   >
                     <MapPin aria-hidden="true" />
-                    {showWorkMap ? 'Hide map' : 'Pin on map'}
+                    {showWorkMap ? 'Hide location search' : 'Search or pin location'}
                   </Button>
                 </div>
               </div>
@@ -547,19 +562,26 @@ export default function RoomieProfileView({
               </label>
 
               {showWorkMap ? (
-                <LeafletMap
-                  pickerMode
-                  pickedLocation={
+                <LocationRadiusPicker
+                  mode={null}
+                  city={city}
+                  latitude={
                     workLat !== '' && workLng !== ''
-                      ? { lat: Number(workLat), lng: Number(workLng) }
-                      : getCityCoords(city)
+                      ? Number(workLat)
+                      : getCityCoords(city).lat
                   }
-                  onPickLocation={(picked) => {
-                    setWorkLat(String(picked.lat));
-                    setWorkLng(String(picked.lng));
+                  longitude={
+                    workLat !== '' && workLng !== ''
+                      ? Number(workLng)
+                      : getCityCoords(city).lng
+                  }
+                  radiusKm={null}
+                  mapHeightClass="h-40"
+                  onChange={(next) => {
+                    setWorkLat(String(next.latitude));
+                    setWorkLng(String(next.longitude));
+                    if (next.label) setWorkLabel(next.label);
                   }}
-                  heightClass="h-48"
-                  zoom={12}
                 />
               ) : null}
             </div>
@@ -649,29 +671,37 @@ export default function RoomieProfileView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-semibold text-foreground">
-              Location &amp; Search Radius
+              {locationMode === 'HAVE_ROOM'
+                ? 'Flat location'
+                : locationMode === 'NEED_ROOM'
+                  ? 'Location & Search Radius'
+                  : 'Location'}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {locationSetup?.lookingFor === 'HAVE_ROOM'
+              {locationMode === 'HAVE_ROOM'
                 ? `Hosting in ${capitalizeWords(locationSetup?.city || DEFAULT_CITY)} · Exact pin is hidden from other users.`
-                : `Searching within ${locationSetup?.radiusKm || DEFAULT_RADIUS_KM} km of ${capitalizeWords(locationSetup?.city || DEFAULT_CITY)}.`}
+                : locationMode === 'NEED_ROOM'
+                  ? `Searching within ${locationSetup?.radiusKm || DEFAULT_RADIUS_KM} km of ${capitalizeWords(locationSetup?.city || DEFAULT_CITY)}.`
+                  : 'Choose whether you are looking for a room or hosting one in Lifestyle & budget to set your location.'}
             </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setLocError('');
-              setEditingLocation((v) => !v);
-            }}
-            className="min-h-[44px] rounded-lg"
-          >
-            <MapPin aria-hidden="true" />
-            {editingLocation ? 'Cancel' : 'Change location'}
-          </Button>
+          {locationMode ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setLocError('');
+                setEditingLocation((v) => !v);
+              }}
+              className="min-h-[44px] rounded-lg"
+            >
+              <MapPin aria-hidden="true" />
+              {editingLocation ? 'Cancel' : 'Change location'}
+            </Button>
+          ) : null}
         </div>
 
-        {editingLocation ? (
+        {editingLocation && locationMode ? (
           <form onSubmit={handleSaveLocationSettings} className="mt-6 space-y-5 border-t border-border pt-6">
             {locError ? (
               <div
@@ -683,23 +713,12 @@ export default function RoomieProfileView({
               </div>
             ) : null}
 
-            <ChoiceGroup
-              label="I am currently"
-              value={locRole}
-              options={[
-                { value: 'NEED_ROOM', label: 'Looking for a room' },
-                { value: 'HAVE_ROOM', label: 'Hosting a room' },
-              ]}
-              onChange={setLocRole}
-            />
-
             <LocationRadiusPicker
-              role={locRole}
+              mode={locationMode}
               city={locCity}
               latitude={locLat}
               longitude={locLng}
               radiusKm={locRadiusKm}
-              showRadius={locRole === 'NEED_ROOM'}
               mapHeightClass="h-56"
               onChange={(next) => {
                 setLocCity(next.city);

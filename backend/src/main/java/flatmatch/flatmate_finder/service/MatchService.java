@@ -89,9 +89,9 @@ public class MatchService {
                 .collect(Collectors.toMap(Profile::getUserId, Function.identity()));
 
         User seekerUser = seeker.getUser();
-        Double seekerLat = seekerUser.getLatitude();
-        Double seekerLng = seekerUser.getLongitude();
-        Integer seekerRadius = seekerUser.getRadiusKm();
+        Double seekerLat = seekerUser.getSeekerLatitude();
+        Double seekerLng = seekerUser.getSeekerLongitude();
+        Integer seekerRadius = seekerUser.getSeekerRadiusKm();
         boolean enforceRadius = seekerLat != null && seekerLng != null;
         int effectiveRadiusKm = seekerRadius != null ? seekerRadius : GeoUtils.DEFAULT_RADIUS_KM;
 

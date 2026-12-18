@@ -1,10 +1,7 @@
 package flatmatch.flatmate_finder.dto;
 
-import flatmatch.flatmate_finder.entity.enums.LookingFor;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -17,8 +14,6 @@ import lombok.Setter;
 @AllArgsConstructor
 public class LocationRequest {
 
-    private LookingFor lookingFor;
-
     @Size(max = 100)
     private String city;
 
@@ -30,7 +25,5 @@ public class LocationRequest {
     @DecimalMax("180.0")
     private Double longitude;
 
-    @Min(1)
-    @Max(100)
     private Integer radiusKm;
 }

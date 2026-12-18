@@ -15,6 +15,12 @@ public final class GeoUtils {
     public static final double DEFAULT_LNG = 77.5946;
     public static final int DEFAULT_RADIUS_KM = 10;
 
+    /**
+     * Cell width for public display coordinates (~440 m in latitude).
+     * Every listing in the same cell gets the same stable approximate pin.
+     */
+    public static final double PRIVACY_GRID_DEGREES = 0.004;
+
     private GeoUtils() {
     }
 
@@ -87,29 +93,42 @@ public final class GeoUtils {
     }
 
     /**
-     * Deterministically offsets coordinates by ~220–350 m based on the listing UUID
-     * so other users never receive or see an exact pin, while map circles remain stable.
+     * Maps exact coordinates to the stable centre of their display grid cell.
+     * The result depends only on the coordinates, so repeated requests always
+     * return the same approximate neighbourhood without random noise.
      */
+    public static double[] approximateGridCell(double lat, double lng) {
+        double cellLat = Math.floor(lat / PRIVACY_GRID_DEGREES) * PRIVACY_GRID_DEGREES
+                + PRIVACY_GRID_DEGREES / 2.0;
+        double cellLng = Math.floor(lng / PRIVACY_GRID_DEGREES) * PRIVACY_GRID_DEGREES
+                + PRIVACY_GRID_DEGREES / 2.0;
+
+        double approxLat = round5(Math.max(-90.0, Math.min(90.0, cellLat)));
+        double approxLng = round5(normalizeLng(cellLng));
+        if (approxLat == -0.0) approxLat = 0.0;
+        if (approxLng == -0.0) approxLng = 0.0;
+
+        // Even a pin that lands exactly on a cell centre must not be echoed back.
+        if (Double.compare(approxLat, round5(lat)) == 0
+                && Double.compare(approxLng, round5(lng)) == 0) {
+            approxLat = round5(Math.max(-90.0,
+                    Math.min(90.0, cellLat + PRIVACY_GRID_DEGREES / 4.0)));
+            if (Double.compare(approxLat, round5(lat)) == 0) {
+                approxLng = round5(normalizeLng(cellLng + PRIVACY_GRID_DEGREES / 4.0));
+            }
+        }
+        return new double[] { approxLat, approxLng };
+    }
+
+    /**
+     * @deprecated use {@link #approximateGridCell(double, double)} for display.
+     */
+    @Deprecated
     public static double[] obfuscateForDisplay(UUID id, Double lat, Double lng) {
         if (lat == null || lng == null) {
             return new double[] { 0, 0 };
         }
-        if (id == null) {
-            return new double[] { round3(lat), round3(lng) };
-        }
-        long hi = id.getMostSignificantBits();
-        long lo = id.getLeastSignificantBits();
-
-        double angle = ((hi & 0xFFFFL) / 65535.0) * 2.0 * Math.PI;
-        double distanceKm = 0.22 + (((lo & 0xFFFFL) / 65535.0) * 0.13);
-
-        double dLat = Math.toDegrees((distanceKm / EARTH_RADIUS_KM) * Math.cos(angle));
-        double cosLat = Math.max(0.1, Math.cos(Math.toRadians(lat)));
-        double dLng = Math.toDegrees((distanceKm / (EARTH_RADIUS_KM * cosLat)) * Math.sin(angle));
-
-        double shiftedLat = Math.max(-90.0, Math.min(90.0, lat + dLat));
-        double shiftedLng = normalizeLng(lng + dLng);
-        return new double[] { round3(shiftedLat), round3(shiftedLng) };
+        return approximateGridCell(lat, lng);
     }
 
     public static Double round5(Double v) {

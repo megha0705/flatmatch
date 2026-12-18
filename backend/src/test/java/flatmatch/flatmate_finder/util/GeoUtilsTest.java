@@ -36,16 +36,30 @@ class GeoUtilsTest {
     }
 
     @Test
-    void obfuscateForDisplayNeverReturnsExactPinAndIsDeterministic() {
-        UUID id = UUID.fromString("11111111-2222-3333-4444-555555555555");
+    void approximateGridCellIsStableAndSharedByNearbyPins() {
         double exactLat = 12.93524;
         double exactLng = 77.62448;
 
-        double[] first = GeoUtils.obfuscateForDisplay(id, exactLat, exactLng);
-        double[] second = GeoUtils.obfuscateForDisplay(id, exactLat, exactLng);
-
+        double[] first = GeoUtils.approximateGridCell(exactLat, exactLng);
+        double[] second = GeoUtils.approximateGridCell(exactLat, exactLng);
         assertArrayEquals(first, second);
+
+        double[] nearby = GeoUtils.approximateGridCell(12.93431, 77.62502);
+        assertArrayEquals(first, nearby, "Nearby pins in the same cell share one public area");
+
+        assertTrue(first[0] != exactLat || first[1] != exactLng);
         double offsetKm = GeoUtils.haversineKm(exactLat, exactLng, first[0], first[1]);
-        assertTrue(offsetKm >= 0.15 && offsetKm <= 0.45, "Expected ~220-350 m privacy offset, got " + offsetKm + " km");
+        assertTrue(offsetKm > 0 && offsetKm <= 0.35,
+                "Expected a nearby approximate cell, got " + offsetKm + " km");
+    }
+
+    @Test
+    void approximateGridCellNeverEchoesPinAtCellCentre() {
+        double exactLat = 12.986;
+        double exactLng = 77.602;
+
+        double[] approx = GeoUtils.approximateGridCell(exactLat, exactLng);
+
+        assertTrue(approx[0] != exactLat || approx[1] != exactLng);
     }
 }

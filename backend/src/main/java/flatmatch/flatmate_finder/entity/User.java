@@ -42,6 +42,7 @@ public class User extends BaseEntity {
     @Column(name = "looking_for")
     private LookingFor lookingFor;
 
+    // Legacy shared location columns, kept for migration compatibility.
     @Column(name = "location_city")
     private String locationCity;
 
@@ -57,6 +58,35 @@ public class User extends BaseEntity {
     @Column(name = "location_configured", nullable = false)
     @Builder.Default
     private boolean locationConfigured = false;
+
+    @Column(name = "seeker_city")
+    private String seekerCity;
+
+    @Column(name = "seeker_latitude")
+    private Double seekerLatitude;
+
+    @Column(name = "seeker_longitude")
+    private Double seekerLongitude;
+
+    @Column(name = "seeker_radius_km")
+    private Integer seekerRadiusKm;
+
+    @Column(name = "seeker_location_configured", nullable = false)
+    @Builder.Default
+    private boolean seekerLocationConfigured = false;
+
+    @Column(name = "host_city")
+    private String hostCity;
+
+    @Column(name = "host_latitude")
+    private Double hostLatitude;
+
+    @Column(name = "host_longitude")
+    private Double hostLongitude;
+
+    @Column(name = "host_location_configured", nullable = false)
+    @Builder.Default
+    private boolean hostLocationConfigured = false;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

@@ -52,6 +52,9 @@ class RadiusFilteringAndPrivacyTest {
     @InjectMocks
     private ListingService listingService;
 
+    @Mock
+    private UserLocationResolver userLocationResolver;
+
     @InjectMocks
     private MatchService matchService;
 
@@ -63,10 +66,10 @@ class RadiusFilteringAndPrivacyTest {
                 .email("seeker@example.com")
                 .passwordHash("hash")
                 .lookingFor(LookingFor.NEED_ROOM)
-                .latitude(12.9716)
-                .longitude(77.5946)
-                .radiusKm(5)
-                .locationConfigured(true)
+                .seekerLatitude(12.9716)
+                .seekerLongitude(77.5946)
+                .seekerRadiusKm(5)
+                .seekerLocationConfigured(true)
                 .build();
 
         UUID hostId = UUID.randomUUID();
@@ -80,6 +83,7 @@ class RadiusFilteringAndPrivacyTest {
         Listing boxCornerOutside = listing(UUID.randomUUID(), host, "Corner Outside", 13.0150, 77.6380, 14000);
 
         when(userRepository.findByEmailIgnoreCase("seeker@example.com")).thenReturn(Optional.of(seeker));
+        when(userLocationResolver.effectiveLookingFor(seeker)).thenReturn(LookingFor.NEED_ROOM);
         when(listingRepository.findAll(any(Specification.class), any(Sort.class)))
                 .thenReturn(List.of(inside1, boxCornerOutside, inside2));
         when(userRepository.findAllById(anyCollection())).thenReturn(List.of(host));
@@ -108,6 +112,81 @@ class RadiusFilteringAndPrivacyTest {
     }
 
     @Test
+    void radiusPaginationCountsOnlyListingsInsideSeparatedSeekerRadius() {
+        UUID seekerId = UUID.randomUUID();
+        User seeker = User.builder()
+                .id(seekerId)
+                .email("seeker@example.com")
+                .passwordHash("hash")
+                .lookingFor(LookingFor.NEED_ROOM)
+                .seekerLatitude(12.9716)
+                .seekerLongitude(77.5946)
+                .seekerRadiusKm(5)
+                .seekerLocationConfigured(true)
+                // Different host and legacy values must not drive seeker filtering.
+                .hostCity("Delhi NCR")
+                .hostLatitude(28.6139)
+                .hostLongitude(77.2090)
+                .hostLocationConfigured(true)
+                .locationCity("Mumbai")
+                .latitude(19.0760)
+                .longitude(72.8777)
+                .radiusKm(10)
+                .locationConfigured(true)
+                .build();
+
+        UUID hostId = UUID.randomUUID();
+        User host = User.builder().id(hostId).email("host@example.com").passwordHash("hash").emailVerified(true).build();
+        Profile hostProfile = Profile.builder().userId(hostId).user(host).name("Host").age((short) 25).gender(Gender.FEMALE).city("Bengaluru").occupation(Occupation.WORKING).build();
+
+        Listing inside1 = listing(UUID.randomUUID(), host, "Inside 1", 12.9850, 77.6020, 15000);
+        Listing cornerOutside = listing(UUID.randomUUID(), host, "Corner Outside", 13.0150, 77.6380, 14000);
+        Listing inside2 = listing(UUID.randomUUID(), host, "Inside 2", 12.9600, 77.5850, 16000);
+        Listing edgeOutside = listing(UUID.randomUUID(), host, "Edge Outside", 13.0200, 77.5946, 13000);
+        Listing inside3 = listing(UUID.randomUUID(), host, "Inside 3", 12.9900, 77.6200, 17000);
+
+        when(userRepository.findByEmailIgnoreCase("seeker@example.com")).thenReturn(Optional.of(seeker));
+        when(userLocationResolver.effectiveLookingFor(seeker)).thenReturn(LookingFor.NEED_ROOM);
+        when(listingRepository.findAll(any(Specification.class), any(Sort.class)))
+                .thenReturn(List.of(inside1, cornerOutside, inside2, edgeOutside, inside3));
+        when(userRepository.findAllById(anyCollection())).thenReturn(List.of(host));
+        when(profileRepository.findAllById(anyCollection())).thenReturn(List.of(hostProfile));
+
+        ListingSearchCriteria criteria = new ListingSearchCriteria();
+
+        PageResponse<ListingResponse> page0 = listingService.search(
+                criteria,
+                "seeker@example.com",
+                PageRequest.of(0, 2, Sort.by("createdAt").descending()),
+                "newest",
+                "desc");
+        PageResponse<ListingResponse> page1 = listingService.search(
+                criteria,
+                "seeker@example.com",
+                PageRequest.of(1, 2, Sort.by("createdAt").descending()),
+                "newest",
+                "desc");
+
+        assertEquals(3, page0.getTotalElements());
+        assertEquals(2, page0.getTotalPages());
+        assertEquals(0, page0.getPage());
+        assertEquals(2, page0.getContent().size());
+        assertEquals(inside1.getId(), page0.getContent().get(0).getId());
+        assertEquals(inside2.getId(), page0.getContent().get(1).getId());
+
+        assertEquals(3, page1.getTotalElements());
+        assertEquals(2, page1.getTotalPages());
+        assertEquals(1, page1.getPage());
+        assertEquals(1, page1.getContent().size());
+        assertEquals(inside3.getId(), page1.getContent().get(0).getId());
+        assertTrue(page1.getContent().get(0).getDistanceKm() <= 5.0);
+
+        ListingResponse response = page0.getContent().get(0);
+        assertFalse(response.isOwnedByMe());
+        assertTrue(response.getLat() != inside1.getLat() || response.getLng() != inside1.getLng());
+    }
+
+    @Test
     void matchServiceEnforcesSeekerRadiusFilter() {
         UUID seekerId = UUID.randomUUID();
         User seeker = User.builder()
@@ -115,10 +194,10 @@ class RadiusFilteringAndPrivacyTest {
                 .email("seeker@example.com")
                 .passwordHash("hash")
                 .lookingFor(LookingFor.NEED_ROOM)
-                .latitude(12.9716)
-                .longitude(77.5946)
-                .radiusKm(5)
-                .locationConfigured(true)
+                .seekerLatitude(12.9716)
+                .seekerLongitude(77.5946)
+                .seekerRadiusKm(5)
+                .seekerLocationConfigured(true)
                 .build();
         Profile seekerProfile = Profile.builder()
                 .userId(seekerId).user(seeker).name("Seeker").age((short) 24)

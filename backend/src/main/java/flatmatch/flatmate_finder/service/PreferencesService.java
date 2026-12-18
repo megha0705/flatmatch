@@ -1,10 +1,12 @@
 package flatmatch.flatmate_finder.service;
 
+import flatmatch.flatmate_finder.dto.LookingForResponse;
 import flatmatch.flatmate_finder.dto.PreferencesRequest;
 import flatmatch.flatmate_finder.dto.PreferencesResponse;
 import flatmatch.flatmate_finder.entity.Preferences;
 import flatmatch.flatmate_finder.entity.User;
 import flatmatch.flatmate_finder.entity.enums.GenderPreference;
+import flatmatch.flatmate_finder.entity.enums.LookingFor;
 import flatmatch.flatmate_finder.repository.PreferencesRepository;
 import flatmatch.flatmate_finder.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +48,23 @@ public class PreferencesService {
     }
 
     // ---------- create / update ----------
+
+    @Transactional
+    public LookingForResponse setLookingFor(String email, LookingFor lookingFor) {
+        if (lookingFor == null) {
+            throw bad("lookingFor is required");
+        }
+        User me = currentUser(email);
+        if (me.getLookingFor() != lookingFor) {
+            me.setLookingFor(lookingFor);
+            userRepository.save(me);
+        }
+        preferencesRepository.findById(me.getId()).ifPresent(prefs -> {
+            prefs.setLookingFor(lookingFor);
+            preferencesRepository.save(prefs);
+        });
+        return new LookingForResponse(lookingFor);
+    }
 
     @Transactional
     public PreferencesResponse save(String email, PreferencesRequest req) {
