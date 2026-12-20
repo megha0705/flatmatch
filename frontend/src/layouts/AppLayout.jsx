@@ -1,18 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Check,
-  FileText,
   Heart,
-  Home,
-  Inbox,
   LogIn,
-  LogOut,
-  MessageCircle,
-  Search,
   ShieldCheck,
-  SlidersHorizontal,
-  UserRound,
-  Users,
   X,
 } from 'lucide-react';
 import {
@@ -30,9 +20,13 @@ import { getMatches } from '../api/matches';
 import { getPreferences } from '../api/preferences';
 import { getProfile } from '../api/profile';
 import AuthDialog from '../components/auth/AuthDialog';
-import { InitialAvatar, Surface } from '../components/common/SharedUI';
+import { InlineNotice, Skeleton } from '../components/common/Feedback';
 import ListingDetailsModal from '../components/listings/ListingDetailsModal';
-import { Badge } from '../components/ui/badge';
+import AccountMenu from '../components/shell/AccountMenu';
+import {
+  MobileNavigation,
+  SidebarNavigation,
+} from '../components/shell/ShellNavigation';
 import { Button } from '../components/ui/button';
 import DiscoverPage from '../pages/DiscoverPage';
 import HostListingsPage from '../pages/HostListingsPage';
@@ -43,125 +37,6 @@ import MatchesPage from '../pages/MatchesPage';
 import OnboardingPage from '../pages/OnboardingPage';
 import ProfilePage from '../pages/ProfilePage';
 import SeekerOverviewPage from '../pages/SeekerOverviewPage';
-
-function getNavigationItems(portalMode, { matchesCount, myListingsCount }) {
-  if (portalMode === 'guest') {
-    return [
-      { id: 'overview', label: 'Overview', icon: Home },
-      { id: 'discover', label: 'Find a room', icon: Search },
-    ];
-  }
-
-  if (portalMode === 'onboarding') {
-    return [
-      { id: 'overview', label: 'Get started', icon: Home },
-      { id: 'profile', label: 'My profile', icon: UserRound },
-      { id: 'lifestyle', label: 'Lifestyle & budget', icon: SlidersHorizontal },
-    ];
-  }
-
-  if (portalMode === 'host') {
-    return [
-      { id: 'overview', label: 'Host overview', icon: Home },
-      {
-        id: 'listings',
-        label: 'My listings',
-        icon: FileText,
-        count: myListingsCount,
-      },
-      { id: 'requests', label: 'Room requests', icon: Inbox, comingSoon: true },
-      { id: 'messages', label: 'Messages', icon: MessageCircle, comingSoon: true },
-      { id: 'profile', label: 'My profile', icon: UserRound },
-      { id: 'lifestyle', label: 'Living preferences', icon: SlidersHorizontal },
-    ];
-  }
-
-  return [
-    { id: 'overview', label: 'Overview', icon: Home },
-    { id: 'discover', label: 'Find a room', icon: Search },
-    {
-      id: 'matches',
-      label: 'Flatmate matches',
-      icon: Users,
-      count: matchesCount,
-    },
-    { id: 'requests', label: 'Requests', icon: Inbox, comingSoon: true },
-    { id: 'messages', label: 'Messages', icon: MessageCircle, comingSoon: true },
-    { id: 'profile', label: 'My profile', icon: UserRound },
-    { id: 'lifestyle', label: 'Lifestyle & budget', icon: SlidersHorizontal },
-  ];
-}
-
-function AppNavigation({ portalMode, activeView, counts, mobile = false, onNavigate }) {
-  const items = getNavigationItems(portalMode, counts);
-
-  return (
-    <nav
-      aria-label={mobile ? 'Main navigation' : `${portalMode} navigation`}
-      className={mobile ? 'flex min-w-max gap-1 px-3 py-2' : 'grid gap-1'}
-    >
-      {items.map((item) => {
-        const Icon = item.icon;
-        const active =
-          activeView === item.id ||
-          ((activeView === 'create-listing' || activeView === 'edit-listing') &&
-            item.id === 'listings');
-
-        if (item.comingSoon) {
-          return (
-            <Button
-              key={item.id}
-              type="button"
-              disabled
-              aria-disabled="true"
-              title="Coming soon"
-              variant="ghost"
-              className={
-                mobile
-                  ? 'h-10 rounded-lg px-3 opacity-60'
-                  : 'h-11 justify-start rounded-lg px-3 opacity-60'
-              }
-            >
-              <Icon aria-hidden="true" />
-              <span className="whitespace-nowrap">{item.label}</span>
-              <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                Soon
-              </span>
-            </Button>
-          );
-        }
-
-        return (
-          <Button
-            key={item.id}
-            aria-current={active ? 'page' : undefined}
-            className={
-              mobile
-                ? `h-10 rounded-lg px-3 ${active ? '' : 'text-muted-foreground'}`
-                : `h-11 justify-start rounded-lg px-3 ${active ? '' : 'text-muted-foreground'}`
-            }
-            onClick={() => onNavigate(item.id)}
-            variant={active ? 'default' : 'ghost'}
-          >
-            <Icon aria-hidden="true" />
-            <span className="whitespace-nowrap">{item.label}</span>
-            {item.count != null ? (
-              <span
-                className={
-                  active
-                    ? 'ml-auto rounded-full bg-primary-foreground/20 px-2 py-0.5 text-[10px]'
-                    : 'ml-auto rounded-full bg-secondary px-2 py-0.5 text-[10px] text-secondary-foreground'
-                }
-              >
-                {item.count}
-              </span>
-            ) : null}
-          </Button>
-        );
-      })}
-    </nav>
-  );
-}
 
 function getInitialValidSession() {
   const token = getToken();
@@ -485,6 +360,10 @@ export default function AppLayout() {
     setNotice('');
   };
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [activeView]);
+
   const workLocation = useMemo(() => {
     if (profile?.workLat != null && profile?.workLng != null) {
       return {
@@ -530,9 +409,12 @@ export default function AppLayout() {
   const visiblePage = (() => {
     if (isAuthenticated && (profileLoading || preferencesLoading || locationLoading)) {
       return (
-        <div className="space-y-6" aria-busy="true">
-          <div className="h-9 w-64 animate-pulse rounded bg-muted" />
-          <Surface className="h-56 animate-pulse bg-muted/40" />
+        <div className="space-y-8" aria-busy="true">
+          <div className="space-y-3">
+            <Skeleton className="h-8 w-56 max-w-full" />
+            <Skeleton className="h-5 w-80 max-w-full" />
+          </div>
+          <Skeleton className="h-56 w-full rounded-card" />
         </div>
       );
     }
@@ -725,55 +607,56 @@ export default function AppLayout() {
     );
   })();
 
+  const navigationCounts = {
+    matchesCount,
+    myListingsCount: isAuthenticated ? myListings.length : null,
+  };
+
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-border/80 bg-card/95 backdrop-blur">
-        <div className="mx-auto grid h-16 max-w-[1480px] grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-4 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <a
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-control focus:border focus:border-line-strong focus:bg-card focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-foreground focus:shadow-modal focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
+        href="#main-content"
+      >
+        Skip to main content
+      </a>
+
+      <header className="sticky top-0 z-40 border-b border-line bg-card/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-9">
           <button
-            className="flex min-w-0 items-center gap-2 text-left"
+            aria-label="roomie. Go to overview"
+            className="group -ml-2 inline-flex min-h-[44px] items-center gap-2.5 rounded-control px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             onClick={() => navigate('overview')}
             type="button"
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
-              <Heart aria-hidden="true" className="size-5 fill-current" />
+            <span
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-control bg-primary text-primary-foreground transition-colors duration-150 ease-out group-hover:bg-primary-hover group-active:bg-primary-pressed"
+            >
+              <Heart className="size-[18px] fill-current" />
             </span>
-            <span className="truncate font-display text-xl font-bold text-foreground">
+            <span
+              aria-hidden="true"
+              className="font-display text-[1.375rem] font-bold leading-none tracking-[-0.02em] text-foreground"
+            >
               roomie<span className="text-primary">.</span>
             </span>
           </button>
 
-          <Badge variant="secondary" className="px-3 py-1 text-xs font-semibold">
-            {portalInfo.badge}
-          </Badge>
-
           {isAuthenticated ? (
-            <div className="flex items-center gap-2">
-              <Button
-                aria-label="Open profile"
-                className="h-10 rounded-full border border-border bg-background px-2 sm:px-3"
-                onClick={() => navigate('profile')}
-                variant="outline"
-              >
-                <InitialAvatar name={displayName} photoUrl={profile?.photoUrl} size="sm" />
-                <span className="hidden max-w-[110px] truncate text-xs font-semibold sm:inline">
-                  {displayName}
-                </span>
-              </Button>
-              <Button
-                aria-label="Sign out"
-                title="Sign out"
-                size="icon"
-                variant="ghost"
-                onClick={() => handleLogout()}
-                className="hidden sm:inline-flex size-10 rounded-full"
-              >
-                <LogOut className="size-4" aria-hidden="true" />
-              </Button>
-            </div>
+            <AccountMenu
+              activeView={activeView}
+              displayName={displayName}
+              email={user?.email || ''}
+              onOpenProfile={() => navigate('profile')}
+              onSignOut={() => handleLogout()}
+              photoUrl={profile?.photoUrl}
+            />
           ) : (
             <Button
+              className="rounded-full px-4"
               onClick={() => openAuth('login')}
-              className="h-10 rounded-full px-4 text-xs sm:text-sm"
+              variant="default"
             >
               <LogIn aria-hidden="true" />
               <span>Sign in</span>
@@ -782,90 +665,67 @@ export default function AppLayout() {
         </div>
       </header>
 
-      <div className="sticky top-16 z-20 overflow-x-auto border-b border-border bg-card lg:hidden">
-        <AppNavigation
+      <MobileNavigation
+        activeView={activeView}
+        counts={navigationCounts}
+        onNavigate={navigate}
+        portalMode={portalMode}
+      />
+
+      <div className="mx-auto grid w-full max-w-[1440px] flex-1 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <SidebarNavigation
           activeView={activeView}
-          counts={{
-            matchesCount,
-            myListingsCount: isAuthenticated ? myListings.length : null,
-          }}
-          mobile
+          backendOnline={backendOnline}
+          counts={navigationCounts}
           onNavigate={navigate}
+          portalInfo={portalInfo}
           portalMode={portalMode}
         />
-      </div>
 
-      <div className="mx-auto grid w-full max-w-[1480px] flex-1 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] flex-col border-r border-border px-4 py-6 lg:flex">
-          <div className="mb-6 rounded-lg bg-secondary/70 p-4">
-            <p className="text-xs font-bold uppercase text-primary">Your roomie mode</p>
-            <p className="mt-1 font-semibold text-foreground">{portalInfo.label}</p>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">{portalInfo.subtitle}</p>
-          </div>
-
-          <AppNavigation
-            activeView={activeView}
-            counts={{
-              matchesCount,
-              myListingsCount: isAuthenticated ? myListings.length : null,
-            }}
-            onNavigate={navigate}
-            portalMode={portalMode}
-          />
-
-          <div className="mt-auto border-t border-border pt-4 space-y-2">
-            <p className="text-xs leading-5 text-muted-foreground">
-              A thoughtful housemate makes all the difference.
-            </p>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span
-                className={`size-2 rounded-full ${
-                  backendOnline ? 'bg-success-foreground' : 'bg-destructive'
-                }`}
-              />
-              <span>{backendOnline ? 'Connected to API' : 'Backend unreachable'}</span>
-            </div>
-          </div>
-        </aside>
-
-        <main className="min-w-0 px-4 pb-12 pt-6 sm:px-6 sm:pt-8 lg:px-9 lg:pt-9">
-          {notice ? (
-            <div
-              aria-live="polite"
-              className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-success-foreground/25 bg-success/30 px-4 py-3 text-sm text-success-foreground"
-              role="status"
-            >
-              <span className="flex min-w-0 items-start gap-2">
-                <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                {notice}
-              </span>
-              <Button
-                aria-label="Dismiss message"
-                className="-mr-2 -mt-2 size-8 shrink-0"
-                onClick={() => setNotice('')}
-                size="icon"
-                variant="ghost"
+        <div className="flex min-w-0 flex-col">
+          <main
+            className="min-w-0 flex-1 px-4 pb-12 pt-6 focus:outline-none sm:px-6 sm:pb-14 sm:pt-8 lg:px-9 lg:pb-16 lg:pt-8"
+            id="main-content"
+            tabIndex={-1}
+          >
+            {notice ? (
+              <InlineNotice
+                action={
+                  <Button
+                    aria-label="Dismiss message"
+                    className="-mr-1 -my-0.5 size-11 shrink-0"
+                    onClick={() => setNotice('')}
+                    size="icon"
+                    variant="ghost"
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                }
+                className="mb-6"
+                tone="success"
               >
-                <X aria-hidden="true" />
-              </Button>
+                {notice}
+              </InlineNotice>
+            ) : null}
+
+            <div key={activeView} className="app-view-enter">
+              {visiblePage}
             </div>
-          ) : null}
+          </main>
 
-          {visiblePage}
-        </main>
-      </div>
-
-      <footer className="border-t border-border bg-card px-4 py-5 sm:px-6 lg:px-8">
-        <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>
-            roomie<span className="text-primary">.</span> · Your next place starts with your people.
-          </span>
-          <span className="flex items-center gap-1">
-            <ShieldCheck aria-hidden="true" className="size-3.5 text-success-foreground" />
-            Respectful homes, better together.
-          </span>
+          <footer className="border-t border-line bg-card px-4 py-6 sm:px-6 lg:px-9">
+            <div className="mx-auto flex max-w-[1440px] flex-col gap-3 text-sm leading-5 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                roomie<span className="text-primary">.</span> Your next place starts with your people.
+              </p>
+              <p className="flex items-center gap-1.5">
+                <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                Respectful homes, better together.
+              </p>
+            </div>
+          </footer>
         </div>
-      </footer>
+      </div>
 
       <AuthDialog
         open={authOpen}
