@@ -32,3 +32,31 @@ export async function searchGeocoding(query) {
   const data = await response.json();
   return Array.isArray(data) ? data : [];
 }
+
+/**
+ * Look up a readable address for coordinates through the authenticated proxy.
+ * Backend: GET /api/geocoding/reverse?lat=...&lng=...
+ */
+export async function reverseGeocode(latitude, longitude) {
+  const token = getToken();
+  if (!token) {
+    const err = new Error('Please sign in to look up addresses.');
+    err.status = 401;
+    throw err;
+  }
+
+  const params = new URLSearchParams({
+    lat: String(latitude),
+    lng: String(longitude),
+  });
+  const response = await safeFetch(`${API_BASE}/reverse?${params.toString()}`, {
+    method: 'GET',
+    headers: buildAuthHeaders({ json: true }),
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response, 'Could not look up that address.');
+  }
+
+  return response.json();
+}

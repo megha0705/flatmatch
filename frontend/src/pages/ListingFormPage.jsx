@@ -370,12 +370,9 @@ export default function ListingFormPage({
           </div>
 
           <div className="mt-5 rounded-lg border border-border bg-muted/30 p-4 space-y-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex items-center gap-2 text-sm">
               <MapPin className="size-4 text-primary" aria-hidden="true" />
-              <span className="font-semibold text-foreground">Flat location</span>
-              <span className="text-muted-foreground">
-                ({coords.lat.toFixed(4)}, {coords.lng.toFixed(4)})
-              </span>
+              <span className="font-semibold text-foreground">Pin your flat</span>
             </div>
             <LocationRadiusPicker
               mode="HAVE_ROOM"
@@ -383,15 +380,12 @@ export default function ListingFormPage({
               latitude={coords.lat}
               longitude={coords.lng}
               radiusKm={null}
-              mapHeightClass="h-40"
+              pinConfigured={hasCustomPin}
               onChange={(next) => {
                 setCoords({ lat: next.latitude, lng: next.longitude });
                 setHasCustomPin(true);
               }}
             />
-            <p className="text-xs text-muted-foreground">
-              Search for the flat’s city or area, or use your current location. We never show your exact pin to other users — only an approximate neighborhood area.
-            </p>
           </div>
         </section>
 

@@ -18,6 +18,7 @@ import LeafletMap from '../components/common/LeafletMap';
 import LocationRadiusPicker from '../components/common/LocationRadiusPicker';
 import {
   DEFAULT_CITY,
+  DEFAULT_RADIUS_KM,
   RADIUS_PRESETS_KM,
   getCityCoords,
 } from '../utils/geo';
@@ -58,7 +59,7 @@ export default function RoomieDiscoverView({
       : getCityCoords(defaultCity || DEFAULT_CITY)
   );
   const [radiusKm, setRadiusKm] = useState(() =>
-    hasSavedGeo ? (locationSetup.radiusKm ?? 10) : null
+    hasSavedGeo ? (locationSetup.radiusKm ?? DEFAULT_RADIUS_KM) : DEFAULT_RADIUS_KM
   );
   const [showAreaPicker, setShowAreaPicker] = useState(false);
   const [savingDefaultArea, setSavingDefaultArea] = useState(false);
@@ -91,7 +92,7 @@ export default function RoomieDiscoverView({
         lat: Number(locationSetup.latitude),
         lng: Number(locationSetup.longitude),
       });
-      setRadiusKm(locationSetup.radiusKm ?? 10);
+      setRadiusKm(locationSetup.radiusKm ?? DEFAULT_RADIUS_KM);
       setPage(0);
     }
   }, [
@@ -189,11 +190,11 @@ export default function RoomieDiscoverView({
         lat: Number(locationSetup.latitude),
         lng: Number(locationSetup.longitude),
       });
-      setRadiusKm(locationSetup.radiusKm ?? 10);
+      setRadiusKm(locationSetup.radiusKm ?? DEFAULT_RADIUS_KM);
     } else {
       setCity('All');
       setSearchCoords(getCityCoords(defaultCity || DEFAULT_CITY));
-      setRadiusKm(null);
+      setRadiusKm(DEFAULT_RADIUS_KM);
     }
     setLocality('');
     setMinRent('');
@@ -363,18 +364,6 @@ export default function RoomieDiscoverView({
                 {km} km
               </Button>
             ))}
-            <Button
-              type="button"
-              className="min-h-[36px] rounded-full px-3 text-xs"
-              onClick={() => {
-                setHasEditedArea(true);
-                setRadiusKm(null);
-                setPage(0);
-              }}
-              variant={radiusKm == null ? 'default' : 'outline'}
-            >
-              Any distance
-            </Button>
             {radiusKm != null && !RADIUS_PRESETS_KM.includes(Number(radiusKm)) ? (
               <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">
                 Saved: {radiusKm} km
@@ -404,8 +393,7 @@ export default function RoomieDiscoverView({
               latitude={searchCoords?.lat}
               longitude={searchCoords?.lng}
               radiusKm={radiusKm}
-              allowAnyDistance
-              mapHeightClass="h-52"
+              mapHeightClass="h-[320px] sm:h-[380px]"
               onChange={(next) => {
                 setHasEditedArea(true);
                 setAreaSavedNotice('');

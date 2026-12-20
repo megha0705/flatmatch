@@ -59,9 +59,10 @@ export default function LeafletMap({
   pickerMode = false,
   pickedLocation = null,
   pickerRadiusKm = null,
+  pickerFocus = null,
   onPickLocation = null,
   previewLocation = null,
-  approximateOnly = false,
+  showExactPin = false,
   center = [12.9716, 77.5946],
   zoom = 12,
   heightClass = 'h-80',
@@ -191,6 +192,25 @@ export default function LeafletMap({
     }
   }, [pickerMode, pickedLocation?.lat, pickedLocation?.lng, pickerRadiusKm]);
 
+  // Zoom/focus the picker after an explicit place choice (for example a search result).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !pickerMode || !pickerFocus) return;
+    const lat = Number(pickerFocus.lat);
+    const lng = Number(pickerFocus.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const focusZoom = Number.isFinite(Number(pickerFocus.zoom))
+      ? Number(pickerFocus.zoom)
+      : 17;
+    map.setView([lat, lng], focusZoom, { animate: true });
+  }, [
+    pickerMode,
+    pickerFocus?.nonce,
+    pickerFocus?.lat,
+    pickerFocus?.lng,
+    pickerFocus?.zoom,
+  ]);
+
   // Update markers for listings & workLocation
   useEffect(() => {
     const map = mapRef.current;
@@ -199,6 +219,7 @@ export default function LeafletMap({
 
     group.clearLayers();
     const bounds = [];
+    let searchCircleBounds = null;
 
     const hasPreview =
       previewLocation?.lat != null &&
@@ -261,8 +282,9 @@ export default function LeafletMap({
           dashArray: '5 5',
         });
         radiusCircle.addTo(group);
-        bounds.push([sLat, sLng]);
+        searchCircleBounds = radiusCircle.getBounds();
       }
+      bounds.push([sLat, sLng]);
       const sMarker = L.marker([sLat, sLng], {
         icon: createWorkPinIcon(sLabel),
       });
@@ -316,7 +338,7 @@ export default function LeafletMap({
             : ''
         }
         ${
-          !listing.ownedByMe
+          !listing.ownedByMe && !showExactPin
             ? `<div style="font-size:10px;color:#78716C;margin-top:4px;">Approximate neighborhood area</div>`
             : ''
         }
@@ -335,8 +357,8 @@ export default function LeafletMap({
         popupEl.appendChild(btn);
       }
 
-      if (!listing.ownedByMe) {
-        // Never show exact pin to other users: show shaded neighborhood circle
+      if (!listing.ownedByMe && !showExactPin) {
+        // List and discovery maps only receive approximate coordinates; mark that area.
         const areaCircle = L.circle([lat, lng], {
           radius: 380,
           color: '#DE5737',
@@ -347,14 +369,12 @@ export default function LeafletMap({
         areaCircle.bindPopup(popupEl);
         areaCircle.addTo(group);
 
-        if (!approximateOnly) {
-          const marker = L.marker([lat, lng], {
-            icon: createPricePinIcon(priceText, isSelected),
-            zIndexOffset: isSelected ? 500 : 0,
-          });
-          marker.bindPopup(popupEl);
-          marker.addTo(group);
-        }
+        const marker = L.marker([lat, lng], {
+          icon: createPricePinIcon(priceText, isSelected),
+          zIndexOffset: isSelected ? 500 : 0,
+        });
+        marker.bindPopup(popupEl);
+        marker.addTo(group);
       } else {
         const marker = L.marker([lat, lng], {
           icon: createPricePinIcon(priceText, isSelected),
@@ -366,10 +386,14 @@ export default function LeafletMap({
       bounds.push([lat, lng]);
     });
 
-    if (bounds.length === 1) {
+    const fitBounds = L.latLngBounds(bounds);
+    if (searchCircleBounds) {
+      fitBounds.extend(searchCircleBounds);
+    }
+    if (bounds.length === 1 && !searchCircleBounds) {
       map.setView(bounds[0], Math.max(zoom, 13), { animate: true });
-    } else if (bounds.length > 1) {
-      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
+    } else if (bounds.length > 1 || searchCircleBounds) {
+      map.fitBounds(fitBounds, { padding: [36, 36], maxZoom: 14 });
     } else if (center) {
       map.setView(center, zoom);
     }
@@ -388,7 +412,7 @@ export default function LeafletMap({
     searchArea?.label,
     previewLocation?.lat,
     previewLocation?.lng,
-    approximateOnly,
+    showExactPin,
     selectedListingId,
     pickerMode,
     center?.[0],
@@ -398,9 +422,23 @@ export default function LeafletMap({
 
   return (
     <div
-      className={`relative rounded-2xl overflow-hidden border border-[#ECE4DB] bg-stone-100 ${heightClass} ${className}`}
+      className={`relative w-full rounded-2xl overflow-hidden border border-[#ECE4DB] bg-stone-100 ${heightClass} ${className}`}
     >
-      <div ref={containerRef} className="w-full h-full z-0" />
+      <div
+        ref={containerRef}
+        className="w-full h-full z-0"
+        aria-label={
+          pickerMode
+            ? pickerRadiusKm != null
+              ? 'Map for choosing your search center'
+              : 'Map for placing your flat pin'
+            : searchArea
+              ? 'Map showing your search area and radius'
+              : previewLocation
+                ? 'Selected location preview map'
+                : 'Map of rooms'
+        }
+      />
     </div>
   );
 }

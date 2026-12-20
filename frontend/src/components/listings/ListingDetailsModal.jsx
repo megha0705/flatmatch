@@ -13,6 +13,7 @@ import {
   Navigation,
 } from 'lucide-react';
 import LeafletMap from '../common/LeafletMap';
+import { reverseGeocode } from '../../api/geocoding';
 import { formatDistanceKm, haversineDistanceKm } from '../../utils/geo';
 import {
   formatRoomType,
@@ -40,12 +41,32 @@ export default function ListingDetailsModal({
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [failedPhotoUrls, setFailedPhotoUrls] = useState({});
   const [ownerPhotoError, setOwnerPhotoError] = useState(false);
+  const [reverseAddress, setReverseAddress] = useState('');
 
   useEffect(() => {
     setActivePhotoIdx(0);
     setFailedPhotoUrls({});
     setOwnerPhotoError(false);
   }, [listing?.id, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || listing?.lat == null || listing?.lng == null) {
+      setReverseAddress('');
+      return undefined;
+    }
+    let active = true;
+    setReverseAddress('');
+    reverseGeocode(Number(listing.lat), Number(listing.lng))
+      .then((data) => {
+        if (!active) return;
+        const address = String(data?.displayName || '').trim();
+        if (address) setReverseAddress(address);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, listing?.id, listing?.lat, listing?.lng]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -371,11 +392,20 @@ export default function ListingDetailsModal({
               listing.distanceKm != null
                 ? 'your saved area'
                 : workLocation?.label || 'your anchor';
+            const exactMapsUrl = `https://www.google.com/maps/search/?api=1&query=${listing.lat},${listing.lng}`;
+            const fallbackAddress = [
+              listing.addressHint,
+              listing.locality,
+              capitalizeWords(listing.city),
+            ]
+              .filter(Boolean)
+              .join(', ');
+            const addressText = reverseAddress || fallbackAddress;
             return (
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-stone-900">
-                    Approximate Neighborhood
+                    Flat location
                   </h3>
                   {distLabel && (
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1 rounded-full">
@@ -387,15 +417,28 @@ export default function ListingDetailsModal({
                 <LeafletMap
                   listings={[listing]}
                   workLocation={workLocation}
-                  approximateOnly={!listing.ownedByMe}
-                  heightClass="h-56"
-                  zoom={14}
+                  showExactPin
+                  heightClass="h-64 sm:h-72"
+                  zoom={16}
                 />
-                <p className="text-[11px] text-stone-500 mt-1.5">
-                  {listing.ownedByMe
-                    ? 'Only you see your exact flat pin. Other users only see an approximate neighborhood area.'
-                    : 'Shaded circle shows approximate neighborhood area — exact pins are never shown.'}
-                </p>
+                <div className="mt-3 flex flex-col gap-3 rounded-xl border border-stone-200 bg-[#FAF7F2] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="flex items-start gap-2 text-sm leading-5 text-stone-700">
+                    <MapPin
+                      className="mt-0.5 w-4 h-4 shrink-0 text-[#DE5737]"
+                      aria-hidden="true"
+                    />
+                    <span>{addressText}</span>
+                  </p>
+                  <a
+                    href={exactMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#DE5737] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#C44224] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737] focus-visible:ring-offset-2"
+                  >
+                    <Navigation className="w-4 h-4" aria-hidden="true" />
+                    Get directions
+                  </a>
+                </div>
               </div>
             );
           })()}

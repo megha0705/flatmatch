@@ -672,14 +672,14 @@ export default function RoomieProfileView({
           <div>
             <h2 className="font-display text-xl font-semibold text-foreground">
               {locationMode === 'HAVE_ROOM'
-                ? 'Flat location'
+                ? 'Pin your flat'
                 : locationMode === 'NEED_ROOM'
                   ? 'Location & Search Radius'
                   : 'Location'}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {locationMode === 'HAVE_ROOM'
-                ? `Hosting in ${capitalizeWords(locationSetup?.city || DEFAULT_CITY)} · Exact pin is hidden from other users.`
+                ? `Hosting in ${capitalizeWords(locationSetup?.city || DEFAULT_CITY)}.`
                 : locationMode === 'NEED_ROOM'
                   ? `Searching within ${locationSetup?.radiusKm || DEFAULT_RADIUS_KM} km of ${capitalizeWords(locationSetup?.city || DEFAULT_CITY)}.`
                   : 'Choose whether you are looking for a room or hosting one in Lifestyle & budget to set your location.'}
@@ -719,6 +719,7 @@ export default function RoomieProfileView({
               latitude={locLat}
               longitude={locLng}
               radiusKm={locRadiusKm}
+              pinConfigured={Boolean(locationSetup?.locationConfigured)}
               mapHeightClass="h-56"
               onChange={(next) => {
                 setLocCity(next.city);

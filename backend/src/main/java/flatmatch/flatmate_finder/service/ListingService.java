@@ -86,7 +86,9 @@ public class ListingService {
         LookingFor mode = locationResolver.effectiveLookingFor(me);
         Double refLat = mode == LookingFor.NEED_ROOM ? me.getSeekerLatitude() : null;
         Double refLng = mode == LookingFor.NEED_ROOM ? me.getSeekerLongitude() : null;
-        return toResponse(listing, me.getId(), refLat, refLng);
+        // Detail view is authenticated, so it may show the host's exact pin.
+        // List endpoints keep returning only the stable approximate area.
+        return toResponse(listing, me.getId(), refLat, refLng, true);
     }
 
     @Transactional(readOnly = true)
@@ -323,6 +325,9 @@ public class ListingService {
     }
 
     private User currentUser(String email) {
+        if (email == null || email.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in");
+        }
         return userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in"));
     }
@@ -372,19 +377,29 @@ public class ListingService {
     }
 
     private ListingResponse toResponse(Listing listing, UUID meId) {
-        return toResponses(List.of(listing), meId, null, null).get(0);
+        return toResponses(List.of(listing), meId, null, null, false).get(0);
     }
 
     private ListingResponse toResponse(Listing listing, UUID meId, Double refLat, Double refLng) {
-        return toResponses(List.of(listing), meId, refLat, refLng).get(0);
+        return toResponse(listing, meId, refLat, refLng, false);
+    }
+
+    private ListingResponse toResponse(Listing listing, UUID meId, Double refLat, Double refLng,
+                                       boolean exactPinAllowed) {
+        return toResponses(List.of(listing), meId, refLat, refLng, exactPinAllowed).get(0);
     }
 
     // loads all owners and profiles with 2 queries, not 2 per listing
     private List<ListingResponse> toResponses(List<Listing> listings, UUID meId) {
-        return toResponses(listings, meId, null, null);
+        return toResponses(listings, meId, null, null, false);
     }
 
     private List<ListingResponse> toResponses(List<Listing> listings, UUID meId, Double refLat, Double refLng) {
+        return toResponses(listings, meId, refLat, refLng, false);
+    }
+
+    private List<ListingResponse> toResponses(List<Listing> listings, UUID meId, Double refLat, Double refLng,
+                                              boolean exactPinAllowed) {
         Set<UUID> ownerIds = listings.stream()
                 .map(l -> l.getOwner().getId()).collect(Collectors.toSet());
         Map<UUID, User> users = userRepository.findAllById(ownerIds).stream()
@@ -400,7 +415,7 @@ public class ListingService {
 
             Double responseLat = l.getLat();
             Double responseLng = l.getLng();
-            if (!ownedByMe && l.hasLocation()) {
+            if (!exactPinAllowed && !ownedByMe && l.hasLocation()) {
                 double[] approx = GeoUtils.approximateGridCell(l.getLat(), l.getLng());
                 responseLat = approx[0];
                 responseLng = approx[1];

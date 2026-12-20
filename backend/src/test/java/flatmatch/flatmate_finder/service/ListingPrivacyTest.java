@@ -21,6 +21,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -30,6 +32,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -55,7 +58,7 @@ class ListingPrivacyTest {
     private ListingService listingService;
 
     @Test
-    void nonOwnerGetsSameGridCellEveryTimeAndExactPinStaysServerSide() {
+    void loggedInNonOwnerGetsExactPinOnListingDetail() {
         User host = User.builder()
                 .id(UUID.randomUUID())
                 .email("host@example.com")
@@ -73,20 +76,36 @@ class ListingPrivacyTest {
         when(listingRepository.findById(listing.getId())).thenReturn(Optional.of(listing));
         when(userRepository.findAllById(anyCollection())).thenReturn(List.of(host));
 
-        ListingResponse first = listingService.get(listing.getId(), "viewer@example.com");
-        ListingResponse second = listingService.get(listing.getId(), "viewer@example.com");
+        ListingResponse response = listingService.get(listing.getId(), "viewer@example.com");
 
-        double[] cell = GeoUtils.approximateGridCell(HOST_LAT, HOST_LNG);
-        assertFalse(first.isOwnedByMe());
-        assertEquals(cell[0], first.getLat());
-        assertEquals(cell[1], first.getLng());
-        assertEquals(first.getLat(), second.getLat());
-        assertEquals(first.getLng(), second.getLng());
-        assertTrue(first.getLat() != HOST_LAT || first.getLng() != HOST_LNG);
-
+        assertFalse(response.isOwnedByMe());
+        assertEquals(HOST_LAT, response.getLat());
+        assertEquals(HOST_LNG, response.getLng());
         // The exact flat pin remains on the server-side entity for matching/filtering.
         assertEquals(HOST_LAT, listing.getLat());
         assertEquals(HOST_LNG, listing.getLng());
+    }
+
+    @Test
+    void anonymousDetailAccessNeverReturnsExactPin() {
+        User host = User.builder()
+                .id(UUID.randomUUID())
+                .email("host@example.com")
+                .emailVerified(true)
+                .lookingFor(LookingFor.HAVE_ROOM)
+                .build();
+        Listing listing = listing(host);
+
+        ResponseStatusException anonymous = assertThrows(
+                ResponseStatusException.class,
+                () -> listingService.get(listing.getId(), null));
+        assertEquals(HttpStatus.UNAUTHORIZED, anonymous.getStatusCode());
+
+        ResponseStatusException blank = assertThrows(
+                ResponseStatusException.class,
+                () -> listingService.get(listing.getId(), "  "));
+        assertEquals(HttpStatus.UNAUTHORIZED, blank.getStatusCode());
+        verifyNoInteractions(listingRepository);
     }
 
     @Test

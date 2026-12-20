@@ -1,6 +1,7 @@
 package flatmatch.flatmate_finder.service;
 
 import flatmatch.flatmate_finder.dto.GeocodeResponse;
+import flatmatch.flatmate_finder.dto.ReverseGeocodeResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -78,9 +79,9 @@ public class GeocodingService {
 
     public List<GeocodeResponse> search(String rawQuery) {
         String query = validateAndNormalize(rawQuery);
-        String cacheKey = query.toLowerCase(Locale.ROOT);
+        String cacheKey = "search:" + query.toLowerCase(Locale.ROOT);
 
-        List<GeocodeResponse> cached = getCached(cacheKey);
+        List<GeocodeResponse> cached = getCached(cacheKey, List.class);
         if (cached != null) {
             return cached;
         }
@@ -89,6 +90,23 @@ public class GeocodingService {
         List<GeocodeResponse> results = fetchFromNominatim(query);
         putCached(cacheKey, results);
         return results;
+    }
+
+    public ReverseGeocodeResponse reverse(Double rawLat, Double rawLng) {
+        double[] coordinates = validateCoordinates(rawLat, rawLng);
+        double lat = coordinates[0];
+        double lng = coordinates[1];
+        String cacheKey = "reverse:" + formatCoordinate(lat) + "," + formatCoordinate(lng);
+
+        ReverseGeocodeResponse cached = getCached(cacheKey, ReverseGeocodeResponse.class);
+        if (cached != null) {
+            return cached;
+        }
+
+        acquireUpstreamSlot();
+        ReverseGeocodeResponse result = fetchReverseFromNominatim(lat, lng);
+        putCached(cacheKey, result);
+        return result;
     }
 
     private List<GeocodeResponse> fetchFromNominatim(String query) {
@@ -157,6 +175,64 @@ public class GeocodingService {
         }
     }
 
+    private ReverseGeocodeResponse fetchReverseFromNominatim(double lat, double lng) {
+        Map<String, Object> body;
+        String latValue = formatCoordinate(lat);
+        String lngValue = formatCoordinate(lng);
+        try {
+            body = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/reverse")
+                            .queryParam("format", "jsonv2")
+                            .queryParam("lat", latValue)
+                            .queryParam("lon", lngValue)
+                            .queryParam("zoom", 18)
+                            .queryParam("addressdetails", 0)
+                            .build())
+                    .header(HttpHeaders.USER_AGENT, USER_AGENT)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {
+                    });
+        } catch (RestClientResponseException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Geocoding service returned HTTP " + ex.getStatusCode().value(),
+                    ex);
+        } catch (RestClientException ex) {
+            if (isTimeout(ex)) {
+                throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT,
+                        "Geocoding service timed out", ex);
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Geocoding service is unavailable", ex);
+        }
+
+        if (body == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Geocoding service returned an empty response");
+        }
+
+        try {
+            Object upstreamError = body.get("error");
+            if (upstreamError != null && !String.valueOf(upstreamError).isBlank()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "No address found for that location");
+            }
+            String displayName = stringValue(body.get("display_name"));
+            if (displayName == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Geocoding service returned an invalid response");
+            }
+            return new ReverseGeocodeResponse(displayName, lat, lng);
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Geocoding service returned an invalid response", ex);
+        }
+    }
+
     private void acquireUpstreamSlot() {
         long minIntervalMillis = Math.max(0L, minUpstreamInterval.toMillis());
         synchronized (this) {
@@ -175,7 +251,8 @@ public class GeocodingService {
         }
     }
 
-    private List<GeocodeResponse> getCached(String key) {
+    @SuppressWarnings("unchecked")
+    private <T> T getCached(String key, Class<T> type) {
         synchronized (cacheLock) {
             CacheEntry entry = cache.get(key);
             if (entry == null) {
@@ -185,21 +262,45 @@ public class GeocodingService {
                 cache.remove(key);
                 return null;
             }
-            return entry.results();
+            Object value = entry.value();
+            return type.isInstance(value) ? (T) value : null;
         }
     }
 
-    private void putCached(String key, List<GeocodeResponse> results) {
+    private void putCached(String key, Object value) {
         synchronized (cacheLock) {
             cache.put(key, new CacheEntry(
                     clock.millis() + Math.max(0L, cacheTtl.toMillis()),
-                    List.copyOf(results)));
+                    value));
             Iterator<Map.Entry<String, CacheEntry>> iterator = cache.entrySet().iterator();
             while (cache.size() > maxCacheEntries && iterator.hasNext()) {
                 iterator.next();
                 iterator.remove();
             }
         }
+    }
+
+    private static double[] validateCoordinates(Double rawLat, Double rawLng) {
+        if (rawLat == null || rawLng == null) {
+            throw badRequest("lat and lng are required");
+        }
+        double lat = rawLat;
+        double lng = rawLng;
+        if (!Double.isFinite(lat) || !Double.isFinite(lng)) {
+            throw badRequest("lat and lng must be finite numbers");
+        }
+        if (lat < -90.0 || lat > 90.0) {
+            throw badRequest("lat must be between -90 and 90");
+        }
+        if (lng < -180.0 || lng > 180.0) {
+            throw badRequest("lng must be between -180 and 180");
+        }
+        return new double[] {lat, lng};
+    }
+
+    private static String formatCoordinate(double value) {
+        String formatted = String.format(Locale.ROOT, "%.5f", value);
+        return "-0.00000".equals(formatted) ? "0.00000" : formatted;
     }
 
     private static String validateAndNormalize(String rawQuery) {
@@ -271,6 +372,6 @@ public class GeocodingService {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
 
-    private record CacheEntry(long expiresAtMillis, List<GeocodeResponse> results) {
+    private record CacheEntry(long expiresAtMillis, Object value) {
     }
 }

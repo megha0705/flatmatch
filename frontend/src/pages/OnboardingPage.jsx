@@ -107,7 +107,7 @@ export default function OnboardingPage({
             ? 'Choose once to get started. You can change this later in Lifestyle & budget.'
             : selectedMode === 'NEED_ROOM'
               ? 'Pick your search center and choose how far you are willing to live from there.'
-              : 'Mark your flat’s approximate location so seekers nearby can discover it. Other users only see an approximate neighborhood area.'
+              : 'Search for your flat’s address, click the map, or drag the pin to mark the exact spot.'
         }
       />
 
@@ -178,7 +178,7 @@ export default function OnboardingPage({
               <span>
                 {selectedMode === 'NEED_ROOM'
                   ? 'Seeker search location & radius'
-                  : 'Host flat location'}
+                  : 'Pin your flat'}
               </span>
             </div>
 
@@ -188,6 +188,7 @@ export default function OnboardingPage({
               latitude={locationState.latitude}
               longitude={locationState.longitude}
               radiusKm={locationState.radiusKm}
+              pinConfigured={Boolean(initialLocation?.locationConfigured)}
               mapHeightClass="h-64 sm:h-72"
               onChange={(next) => setLocationState(next)}
             />

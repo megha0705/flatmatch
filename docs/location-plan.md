@@ -1,5 +1,13 @@
 # Updated plan
 
+## Revision — listing detail pin privacy and map UI
+- The `GET /api/listings/{id}` detail endpoint returns the host's exact pin to any logged-in user.
+- Search responses, cards, and every list endpoint continue to return only the stable approximate area, never exact coordinates.
+- Seeker locations are still never returned to other users.
+- Anonymous users never receive an exact pin.
+- The existing authenticated Nominatim proxy adds reverse geocoding, keeps the same cache/rate limit/User-Agent, and search returns up to 5 results with display names and coordinates.
+- No database migration or `application.properties` change is needed for this revision.
+
 1. **Mode ownership, separated storage and Flyway migration**
    - Make the existing profile/preferences `lookingFor` the source of truth. Remove mode changes from the location endpoint; onboarding asks for a mode only when none exists and saves it through its own non-location operation.
    - Add new Flyway migration files only; do not edit any existing migration, including `V2__otp_attempts.sql`.
