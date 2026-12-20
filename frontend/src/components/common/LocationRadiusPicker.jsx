@@ -213,7 +213,7 @@ export default function LocationRadiusPicker({
   };
 
   const handleSearch = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
     const query = searchTerm.trim();
     setSearchResults([]);
     setSearchFailed(false);
@@ -238,6 +238,14 @@ export default function LocationRadiusPicker({
       setSearchMessage(err?.message || 'Could not search places right now. Please try again.');
     } finally {
       setSearching(false);
+    }
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.nativeEvent?.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      handleSearch();
     }
   };
 
@@ -295,7 +303,7 @@ export default function LocationRadiusPicker({
           </span>
         </div>
 
-        <form onSubmit={handleSearch} className="flex flex-col gap-2 lg:flex-row lg:items-end">
+        <div role="search" className="flex flex-col gap-2 lg:flex-row lg:items-end">
           <label
             className="grid min-w-0 flex-1 gap-1.5 text-xs font-semibold text-muted-foreground"
             htmlFor={searchInputId}
@@ -307,6 +315,7 @@ export default function LocationRadiusPicker({
               value={searchTerm}
               maxLength={200}
               onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
               placeholder={city ? `e.g. Indiranagar, ${city}` : 'e.g. Indiranagar, Bengaluru'}
               className="h-11 w-full rounded-lg text-sm text-foreground"
               autoComplete="off"
@@ -314,8 +323,9 @@ export default function LocationRadiusPicker({
           </label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button
-              type="submit"
+              type="button"
               disabled={searching}
+              onClick={handleSearch}
               className="min-h-[44px] w-full rounded-lg sm:w-auto"
             >
               <Search aria-hidden="true" />
@@ -332,7 +342,7 @@ export default function LocationRadiusPicker({
               {geoBusy ? 'Locating...' : 'Use current location'}
             </Button>
           </div>
-        </form>
+        </div>
 
         {searchMessage ? (
           <p
@@ -491,7 +501,7 @@ export default function LocationRadiusPicker({
             })}
           </div>
 
-          <form onSubmit={handleSearch} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <div role="search" className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <label
               className="grid min-w-0 flex-1 gap-1.5 text-xs font-semibold text-muted-foreground"
               htmlFor={searchInputId}
@@ -503,6 +513,7 @@ export default function LocationRadiusPicker({
                 value={searchTerm}
                 maxLength={200}
                 onChange={(e) => setSearchTerm(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
                 placeholder={
                   city ? `e.g. ${city} or a neighbourhood` : 'e.g. Indiranagar, Bengaluru'
                 }
@@ -511,14 +522,15 @@ export default function LocationRadiusPicker({
               />
             </label>
             <Button
-              type="submit"
+              type="button"
               disabled={searching}
+              onClick={handleSearch}
               className="min-h-[44px] w-full rounded-lg sm:w-auto"
             >
               <Search aria-hidden="true" />
               {searching ? 'Searching...' : 'Search places'}
             </Button>
-          </form>
+          </div>
 
           {searchMessage ? (
             <p
@@ -655,7 +667,7 @@ export default function LocationRadiusPicker({
         </Button>
       </div>
 
-      <form onSubmit={handleSearch} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <div role="search" className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <label
           className="grid flex-1 gap-1.5 text-xs font-semibold text-muted-foreground"
           htmlFor={searchInputId}
@@ -667,20 +679,22 @@ export default function LocationRadiusPicker({
             value={searchTerm}
             maxLength={200}
             onChange={(e) => setSearchTerm(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
             placeholder={city ? `e.g. ${city} or a neighbourhood` : 'e.g. Indiranagar, Bengaluru'}
             className="h-11 rounded-lg text-sm text-foreground"
             autoComplete="off"
           />
         </label>
         <Button
-          type="submit"
+          type="button"
           disabled={searching}
+          onClick={handleSearch}
           className="min-h-[44px] rounded-lg sm:w-auto"
         >
           <Search aria-hidden="true" />
           {searching ? 'Searching...' : 'Search places'}
         </Button>
-      </form>
+      </div>
 
       {searchMessage ? (
         <p
