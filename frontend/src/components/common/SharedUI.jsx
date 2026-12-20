@@ -106,7 +106,7 @@ export function PageHeading({ eyebrow, title, description, action }) {
 
 export function SectionHeading({ title, action }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:mb-4">
       <h2 className="type-section-title min-w-0">{title}</h2>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>

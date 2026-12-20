@@ -31,12 +31,12 @@ function getNavigationGroups(portalMode, { matchesCount, myListingsCount }) {
     return [
       {
         id: 'get-started',
-        label: 'Get started',
+        label: 'Setup',
         items: [{ id: 'overview', label: 'Get started', icon: Home }],
       },
       {
         id: 'account',
-        label: 'Your account',
+        label: 'Account',
         items: [
           { id: 'profile', label: 'My profile', icon: UserRound },
           { id: 'lifestyle', label: 'Lifestyle & budget', icon: SlidersHorizontal },
@@ -82,7 +82,7 @@ function getNavigationGroups(portalMode, { matchesCount, myListingsCount }) {
   return [
     {
       id: 'find-a-room',
-      label: 'Find a room',
+      label: 'Your search',
       items: [
         { id: 'overview', label: 'Overview', icon: Home },
         { id: 'discover', label: 'Find a room', icon: Search },
@@ -198,48 +198,55 @@ export function SidebarNavigation({
 
   return (
     <aside className="hidden border-r border-line bg-card lg:block">
-      <div className="sticky top-16 flex h-[calc(100dvh-4rem)] max-h-full flex-col overflow-y-auto px-6 py-6">
-        <div className="mb-6 rounded-inset bg-inset p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium leading-[1.125rem] text-muted-foreground">
-              Current mode
-            </p>
+      <div className="sticky top-16 flex h-[calc(100dvh-4rem)] flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="mb-3 rounded-inset bg-inset p-3.5">
             <Badge variant="secondary">{portalInfo.badge}</Badge>
+            <p className="mt-2 font-display text-[0.9375rem] font-semibold leading-5 text-foreground">
+              {portalInfo.label}
+            </p>
+            <p className="mt-1 text-sm leading-5 text-muted-foreground">{portalInfo.subtitle}</p>
           </div>
-          <p className="mt-2 font-display text-base font-semibold leading-6 text-foreground">
-            {portalInfo.label}
-          </p>
-          <p className="mt-1 text-sm leading-5 text-muted-foreground">{portalInfo.subtitle}</p>
+
+          <nav aria-label={`${portalMode} navigation`}>
+            {groups.map((group, groupIndex) => {
+              const labelId = `shell-nav-desktop-${portalMode}-${group.id}`;
+              return (
+                <div
+                  key={group.id}
+                  role="group"
+                  aria-labelledby={labelId}
+                  className={cn(
+                    groupIndex > 0 && 'mt-3 border-t border-line pt-3'
+                  )}
+                >
+                  <p
+                    className="mb-2 px-3 text-xs font-medium leading-[1.125rem] text-muted-foreground"
+                    id={labelId}
+                  >
+                    {group.label}
+                  </p>
+                  <div className="space-y-2">
+                    {group.items.map((item) => (
+                      <NavItem
+                        key={item.id}
+                        active={isItemActive(activeView, item)}
+                        item={item}
+                        onNavigate={onNavigate}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </nav>
         </div>
 
-        <nav aria-label={`${portalMode} navigation`} className="space-y-6">
-          {groups.map((group) => {
-            const labelId = `shell-nav-desktop-${portalMode}-${group.id}`;
-            return (
-              <div key={group.id} role="group" aria-labelledby={labelId}>
-                <p
-                  className="mb-2 px-3 text-xs font-medium leading-[1.125rem] text-muted-foreground"
-                  id={labelId}
-                >
-                  {group.label}
-                </p>
-                <div className="space-y-1">
-                  {group.items.map((item) => (
-                    <NavItem
-                      key={item.id}
-                      active={isItemActive(activeView, item)}
-                      item={item}
-                      onNavigate={onNavigate}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </nav>
-
-        <div className="mt-auto border-t border-line pt-4">
-          <div className="flex items-center gap-2 px-1 text-sm leading-5 text-muted-foreground">
+        <div className="shrink-0 border-t border-line px-4 py-3">
+          <div
+            className="flex items-center gap-2 px-3 text-sm leading-5 text-muted-foreground"
+            role="status"
+          >
             <span
               aria-hidden="true"
               className={cn(
@@ -282,18 +289,18 @@ export function MobileNavigation({ portalMode, activeView, counts, onNavigate })
       <nav
         ref={navRef}
         aria-label="Main navigation"
-        className="mx-auto flex w-full min-w-0 max-w-[1440px] items-center gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden"
+        className="mx-auto flex w-full min-w-0 max-w-[1440px] items-center gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden"
       >
         {groups.map((group, groupIndex) => {
           const labelId = `shell-nav-mobile-${portalMode}-${group.id}`;
           return (
             <React.Fragment key={group.id}>
               {groupIndex > 0 ? (
-                <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-line" />
+                <span aria-hidden="true" className="mx-0.5 h-6 w-px shrink-0 bg-line" />
               ) : null}
               <div
                 aria-labelledby={labelId}
-                className="flex shrink-0 items-center gap-1"
+                className="flex shrink-0 items-center gap-2"
                 role="group"
               >
                 <span className="sr-only" id={labelId}>

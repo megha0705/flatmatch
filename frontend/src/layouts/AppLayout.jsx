@@ -621,8 +621,8 @@ export default function AppLayout() {
         Skip to main content
       </a>
 
-      <header className="sticky top-0 z-40 border-b border-line bg-card/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-9">
+      <header className="sticky top-0 z-40 h-16 border-b border-line bg-card/95 backdrop-blur-md">
+        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 xl:px-9">
           <button
             aria-label="roomie. Go to overview"
             className="group -ml-2 inline-flex min-h-[44px] items-center gap-2.5 rounded-control px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -672,7 +672,7 @@ export default function AppLayout() {
         portalMode={portalMode}
       />
 
-      <div className="mx-auto grid w-full max-w-[1440px] flex-1 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="mx-auto grid w-full max-w-[1440px] flex-1 lg:grid-cols-[216px_minmax(0,1fr)]">
         <SidebarNavigation
           activeView={activeView}
           backendOnline={backendOnline}
@@ -684,7 +684,7 @@ export default function AppLayout() {
 
         <div className="flex min-w-0 flex-col">
           <main
-            className="min-w-0 flex-1 px-4 pb-12 pt-6 focus:outline-none sm:px-6 sm:pb-14 sm:pt-8 lg:px-9 lg:pb-16 lg:pt-8"
+            className="min-w-0 flex-1 px-4 pb-12 pt-6 focus:outline-none sm:px-6 sm:pb-14 sm:pt-8 lg:px-8 lg:pb-16 lg:pt-8 xl:px-9"
             id="main-content"
             tabIndex={-1}
           >
@@ -713,7 +713,7 @@ export default function AppLayout() {
             </div>
           </main>
 
-          <footer className="border-t border-line bg-card px-4 py-6 sm:px-6 lg:px-9">
+          <footer className="border-t border-line bg-card px-4 py-6 sm:px-6 lg:px-8 xl:px-9">
             <div className="mx-auto flex max-w-[1440px] flex-col gap-3 text-sm leading-5 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
               <p>
                 roomie<span className="text-primary">.</span> Your next place starts with your people.
