@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  ArrowRight,
   BadgeCheck,
   BedDouble,
   Check,
@@ -11,6 +10,7 @@ import {
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
+import { cn } from '../../utils/cn';
 import {
   capitalizeWords,
   formatDate,
@@ -21,11 +21,12 @@ import {
 } from '../../utils/formatters';
 import { formatDistanceKm, haversineDistanceKm } from '../../utils/geo';
 
-export function EmailVerifiedPill() {
+export function EmailVerifiedPill({ className = '' }) {
   return (
     <Badge
-      variant="outline"
-      className="border-success-foreground/25 bg-success/40 text-success-foreground"
+      variant="success"
+      className={className}
+      title="This person has confirmed they own this email address."
     >
       <BadgeCheck aria-hidden="true" />
       Email verified
@@ -50,7 +51,10 @@ export function InitialAvatar({ name = '', photoUrl = null, size = 'md' }) {
         alt={name || 'Profile avatar'}
         loading="lazy"
         onError={() => setImgError(true)}
-        className={`shrink-0 rounded-full object-cover border border-border bg-muted ${sizeClass}`}
+        className={cn(
+          'shrink-0 rounded-full border border-line bg-inset object-cover',
+          sizeClass
+        )}
       />
     );
   }
@@ -58,7 +62,10 @@ export function InitialAvatar({ name = '', photoUrl = null, size = 'md' }) {
   return (
     <div
       aria-hidden="true"
-      className={`grid shrink-0 place-items-center rounded-full bg-primary/10 font-bold text-primary uppercase ${sizeClass}`}
+      className={cn(
+        'grid shrink-0 place-items-center rounded-full border border-primary-tint-strong bg-primary-tint font-display font-semibold text-primary-text',
+        sizeClass
+      )}
     >
       {initial}
     </div>
@@ -70,11 +77,11 @@ export function ScoreRing({ score, compact = false }) {
   return (
     <div
       aria-label={`${clamped}% compatible`}
-      className={`match-ring ${compact ? 'match-ring-compact' : ''}`}
+      className={cn('match-ring', compact && 'match-ring-compact')}
       role="img"
       style={{ '--score-angle': `${clamped * 3.6}deg` }}
     >
-      <span className="font-bold text-foreground">{clamped}</span>
+      <span className="font-display font-bold tabular-nums text-foreground">{clamped}</span>
       <span className="text-[10px] font-medium text-muted-foreground">match</span>
     </div>
   );
@@ -82,53 +89,43 @@ export function ScoreRing({ score, compact = false }) {
 
 export function PageHeading({ eyebrow, title, description, action }) {
   return (
-    <div className="mb-7 grid grid-cols-1 gap-4 sm:mb-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+    <div className="mb-6 grid grid-cols-1 gap-4 sm:mb-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
       <div className="min-w-0">
         {eyebrow ? (
-          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-primary">
-            {eyebrow}
-          </p>
+          <p className="mb-2 text-sm font-medium leading-5 text-primary-text">{eyebrow}</p>
         ) : null}
-        <h1 className="break-words font-display text-3xl font-semibold leading-tight text-foreground sm:text-4xl">
-          {title}
-        </h1>
+        <h1 className="type-page-title break-words">{title}</h1>
         {description ? (
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-            {description}
-          </p>
+          <p className="type-lead mt-2 max-w-[58ch] text-muted-foreground">{description}</p>
         ) : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? <div className="shrink-0 sm:pb-0.5">{action}</div> : null}
     </div>
   );
 }
 
 export function SectionHeading({ title, action }) {
   return (
-    <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-      <h2 className="min-w-0 text-lg font-semibold text-foreground sm:text-xl">{title}</h2>
-      {action}
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <h2 className="type-section-title min-w-0">{title}</h2>
+      {action ? <div className="shrink-0">{action}</div> : null}
     </div>
   );
 }
 
 export function Surface({ children, className = '' }) {
-  return (
-    <Card className={`rounded-lg border-border/80 bg-card shadow-sm ${className}`}>
-      {children}
-    </Card>
-  );
+  return <Card className={cn('min-w-0', className)}>{children}</Card>;
 }
 
 export function StatBlock({ value, label, icon: Icon }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 border-l-2 border-primary/30 pl-4">
-      <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-primary">
+    <div className="flex min-w-0 items-center gap-3">
+      <div className="grid size-10 shrink-0 place-items-center rounded-inset bg-inset text-primary-text">
         <Icon aria-hidden="true" className="size-5" />
       </div>
       <div className="min-w-0">
-        <p className="text-xl font-bold text-foreground">{value}</p>
-        <p className="truncate text-xs text-muted-foreground">{label}</p>
+        <p className="type-price text-2xl leading-7 text-foreground">{value}</p>
+        <p className="truncate text-sm text-muted-foreground">{label}</p>
       </div>
     </div>
   );
@@ -136,30 +133,15 @@ export function StatBlock({ value, label, icon: Icon }) {
 
 export function ListingStatusBadge({ status }) {
   if (status === 'ACTIVE') {
-    return (
-      <Badge
-        variant="outline"
-        className="border-success-foreground/25 bg-success/40 text-success-foreground"
-      >
-        Open
-      </Badge>
-    );
+    return <Badge variant="success">Open</Badge>;
   }
   if (status === 'FILLED') {
-    return (
-      <Badge variant="outline" className="bg-muted text-muted-foreground">
-        Filled
-      </Badge>
-    );
+    return <Badge variant="muted">Filled</Badge>;
   }
-  return (
-    <Badge variant="outline" className="bg-accent/50 text-accent-foreground">
-      Paused
-    </Badge>
-  );
+  return <Badge variant="warning">Paused</Badge>;
 }
 
-export function ListingCard({ listing, workLocation = null, onViewListing }) {
+export function ListingCard({ listing, workLocation = null, onViewListing, className = '' }) {
   const [photoError, setPhotoError] = useState(false);
   const firstPhoto = listing.photos?.[0]?.url || null;
   const isOwnerVerified = Boolean(listing.owner?.emailVerified);
@@ -178,8 +160,13 @@ export function ListingCard({ listing, workLocation = null, onViewListing }) {
         : '';
 
   return (
-    <Surface className="flex flex-col overflow-hidden transition-shadow hover:shadow-md">
-      <div className="relative aspect-[4/3] w-full bg-muted">
+    <Surface
+      className={cn(
+        'flex flex-col overflow-hidden transition-[border-color,box-shadow] duration-150 ease-out hover:border-line-strong hover:shadow-elevation-hover',
+        className
+      )}
+    >
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-inset">
         {firstPhoto && !photoError ? (
           <img
             alt={listing.title || `${formatRoomType(listing.roomType)} in ${listing.locality}`}
@@ -189,68 +176,73 @@ export function ListingCard({ listing, workLocation = null, onViewListing }) {
             onError={() => setPhotoError(true)}
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted/70 text-muted-foreground">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-inset text-muted-foreground">
             <Home className="size-8 opacity-60" aria-hidden="true" />
-            <span className="text-xs font-medium">No photo added</span>
+            <span className="text-sm font-medium">No photo added</span>
           </div>
         )}
         <Badge
-          className="absolute left-3 top-3 border-0 bg-background/95 text-foreground shadow-sm"
           variant="outline"
+          className="absolute left-3 top-3 border-line bg-card/95 text-foreground shadow-elevation"
         >
           <BedDouble aria-hidden="true" />
           {formatRoomType(listing.roomType)}
         </Badge>
-        {listing.spotsAvailable != null && (
+        {listing.spotsAvailable != null ? (
           <Badge
-            className="absolute right-3 top-3 border-0 bg-card/95 text-success-foreground shadow-sm"
-            variant="outline"
+            variant="success"
+            className="absolute right-3 top-3 shadow-elevation"
           >
             {formatSpots(listing.spotsAvailable)}
           </Badge>
-        )}
+        ) : null}
       </div>
 
-      <div className="flex flex-1 flex-col p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
-          <span className="truncate">
+      <div className="flex flex-1 flex-col p-4 sm:p-6">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted-foreground">
+          <MapPin aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
+          <span className="min-w-0 truncate">
             {listing.locality}, {capitalizeWords(listing.city)}
           </span>
           {isOwnerVerified ? <EmailVerifiedPill /> : null}
         </div>
 
-        <h3 className="mt-2.5 line-clamp-2 text-base font-semibold leading-snug text-foreground sm:text-lg">
+        <h3 className="type-card-title mt-3 line-clamp-2 text-foreground">
           {listing.title}
         </h3>
 
-        <p className="mt-2 text-xs text-muted-foreground sm:text-sm">
+        <p className="mt-2 text-sm leading-[1.55] text-muted-foreground">
           {listing.availableFrom ? `Available ${formatDate(listing.availableFrom)}` : 'Available now'}
           {listing.furnishing ? ` · ${formatFurnishing(listing.furnishing)}` : ''}
         </p>
 
         {distLabel ? (
-          <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-success-foreground">
-            <Navigation className="size-3" aria-hidden="true" />
+          <p className="mt-1.5 flex items-start gap-1.5 text-sm leading-[1.55] text-muted-foreground">
+            <Navigation aria-hidden="true" className="mt-1 size-3.5 shrink-0 text-primary-text" />
             <span>
               ~{distLabel} {distContext}
             </span>
           </p>
         ) : null}
 
-        <div className="mt-auto flex items-end justify-between gap-3 border-t border-border pt-4 mt-4">
-          <p className="min-w-0 text-xl font-bold text-foreground">
-            {formatIndianPrice(listing.rentPerPerson)}
-            <span className="ml-1 text-xs font-medium text-muted-foreground">/ month</span>
-          </p>
-          <Button
-            className="min-h-[44px] shrink-0 rounded-lg"
-            onClick={() => onViewListing && onViewListing(listing.id)}
-            size="sm"
-            variant="outline"
-          >
-            View room <ArrowRight aria-hidden="true" />
-          </Button>
+        <div className="mt-auto pt-5">
+          <div className="flex items-end justify-between gap-3 border-t border-line pt-4">
+            <p className="min-w-0">
+              <span className="type-price block text-xl leading-7 text-foreground sm:text-2xl">
+                {formatIndianPrice(listing.rentPerPerson)}
+              </span>
+              <span className="mt-0.5 block text-xs font-medium text-muted-foreground">
+                per month
+              </span>
+            </p>
+            <Button
+              className="shrink-0"
+              onClick={() => onViewListing && onViewListing(listing.id)}
+              variant="outline"
+            >
+              View room
+            </Button>
+          </div>
         </div>
       </div>
     </Surface>
@@ -261,7 +253,9 @@ export function ChoiceGroup({ label, value, options, onChange, headerAction = nu
   return (
     <fieldset className="min-w-0">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <legend className="text-sm font-semibold text-foreground">{label}</legend>
+        <legend className="text-[0.9375rem] font-semibold leading-5 text-foreground">
+          {label}
+        </legend>
         {headerAction}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -274,14 +268,17 @@ export function ChoiceGroup({ label, value, options, onChange, headerAction = nu
             <Button
               key={optValue}
               aria-pressed={selected}
-              className={`min-h-[44px] rounded-full px-3.5 text-xs sm:text-sm ${
-                selected ? 'border-primary/40 ring-1 ring-primary/30' : ''
-              }`}
+              className={cn(
+                'min-h-[44px] rounded-full px-3.5 text-sm',
+                selected
+                  ? 'border-primary bg-primary-tint text-primary-text shadow-none hover:border-primary hover:bg-primary-tint active:bg-primary-tint-strong'
+                  : 'border-line-strong bg-card text-muted-foreground hover:border-[#C9B9AA] hover:bg-inset hover:text-foreground'
+              )}
               onClick={() => onChange(optValue)}
               type="button"
-              variant={selected ? 'secondary' : 'outline'}
+              variant="outline"
             >
-              {selected ? <Check aria-hidden="true" className="size-3.5" /> : null}
+              {selected ? <Check aria-hidden="true" className="size-4" /> : null}
               {optLabel}
             </Button>
           );
