@@ -197,7 +197,12 @@ export function SidebarNavigation({
   const groups = getNavigationGroups(portalMode, counts);
 
   return (
-    <aside className="hidden border-r border-line bg-card lg:block">
+    <aside className="relative hidden border-r border-line bg-card lg:block">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-full bg-card"
+        style={{ width: 'max(0px, calc((100vw - 1440px) / 2))' }}
+      />
       <div className="sticky top-16 flex h-[calc(100dvh-4rem)] flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="mb-3 rounded-inset bg-inset p-3.5">
