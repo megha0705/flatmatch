@@ -259,6 +259,27 @@
   font-size: 8px;
 }
 
+/* Quiet compatibility factor bars grow in when a match breakdown opens. */
+.match-factor-bar {
+  transform-origin: left center;
+  animation: match-factor-grow 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes match-factor-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .match-factor-bar {
+    animation: none;
+  }
+}
+
 /* Quiet, unobtrusive scrollbars that sit on the paper background. */
 ::-webkit-scrollbar {
   width: 10px;

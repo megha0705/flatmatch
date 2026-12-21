@@ -7,7 +7,6 @@ import {
   Lock,
   LogIn,
   RefreshCw,
-  ShieldCheck,
   SlidersHorizontal,
   User,
   Users,
@@ -210,23 +209,36 @@ export default function RoomieMatchesView({
       />
 
       {viewState === 'loading' ? (
-        <div className="grid gap-4 xl:grid-cols-2" aria-busy="true">
-          {[1, 2, 3, 4].map((n) => (
-            <Surface key={n} className="p-6 animate-pulse space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="size-12 rounded-full bg-muted" />
-                  <div className="space-y-2">
-                    <div className="h-4 w-32 rounded bg-muted" />
-                    <div className="h-3 w-40 rounded bg-muted" />
+        <div aria-busy="true">
+          <span className="sr-only">Loading your matches…</span>
+          <div className="grid items-start gap-4 xl:grid-cols-2">
+            {[1, 2, 3, 4].map((n) => (
+              <Surface key={n} className="animate-pulse p-5 sm:p-6">
+                <div className="flex items-start gap-3">
+                  <div className="size-16 shrink-0 rounded-full bg-muted" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-5 w-36 rounded bg-muted" />
+                    <div className="h-4 w-28 rounded bg-muted" />
+                    <div className="h-5 w-24 rounded-full bg-muted" />
+                  </div>
+                  <div className="size-[76px] shrink-0 rounded-full bg-muted" />
+                </div>
+                <div className="mt-4 h-20 rounded-inset bg-muted" />
+                <div className="mt-3 flex gap-3">
+                  <div className="size-20 shrink-0 rounded-inset bg-muted" />
+                  <div className="flex-1 space-y-2 py-1">
+                    <div className="h-3 w-24 rounded bg-muted" />
+                    <div className="h-4 w-36 rounded bg-muted" />
+                    <div className="h-4 w-28 rounded bg-muted" />
                   </div>
                 </div>
-                <div className="size-14 rounded-full bg-muted" />
-              </div>
-              <div className="h-16 rounded-lg bg-muted" />
-              <div className="h-10 rounded-lg bg-muted" />
-            </Surface>
-          ))}
+                <div className="mt-5 flex gap-2 border-t border-line pt-4">
+                  <div className="h-11 flex-1 rounded-control bg-muted sm:flex-none sm:w-36" />
+                  <div className="h-11 flex-1 rounded-control bg-muted sm:flex-none sm:w-28" />
+                </div>
+              </Surface>
+            ))}
+          </div>
         </div>
       ) : viewState === 'auth_error' ? (
         <Surface className="mx-auto max-w-xl p-8 text-center space-y-4">
@@ -312,19 +324,26 @@ export default function RoomieMatchesView({
         </Surface>
       ) : (
         <>
-          <div className="mb-6 flex items-center gap-3 border-y border-border py-4">
-            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-success/30 text-success-foreground">
-              <ShieldCheck aria-hidden="true" />
+          <div className="mb-6 flex items-start gap-3 rounded-inset bg-inset p-4 sm:p-5">
+            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-tint text-primary-text">
+              <Users aria-hidden="true" className="size-5" />
             </div>
-            <p className="text-sm leading-5 text-muted-foreground">
-              <span className="font-semibold text-foreground">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground">
                 {totalElements} ranked {totalElements === 1 ? 'match' : 'matches'}
-              </span>{' '}
-              — sorted by server compatibility with hosts offering rooms in your budget.
-            </p>
+              </p>
+              <p className="mt-0.5 text-sm leading-[1.55] text-muted-foreground">
+                Best matches first, based on the habits you both shared. Expand any match to see
+                how each factor scored.
+              </p>
+            </div>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div
+            className={`grid items-start gap-4 ${
+              matches.length > 1 ? 'xl:grid-cols-2' : ''
+            }`}
+          >
             {matches.map((match) => (
               <MatchCard
                 key={match.userId}
@@ -333,6 +352,7 @@ export default function RoomieMatchesView({
                 onExpandMatch={handleExpandMatch}
                 refreshingMatch={Boolean(refreshingIds[match.userId])}
                 matchRefreshNotice={matchNotices[match.userId] || ''}
+                wide={matches.length === 1}
               />
             ))}
           </div>
@@ -340,7 +360,7 @@ export default function RoomieMatchesView({
           {page + 1 < totalPages ? (
             <div className="mt-6 flex flex-col items-center gap-3">
               {loadMoreError ? (
-                <p role="alert" className="text-xs font-semibold text-destructive">
+                <p role="alert" className="text-sm font-semibold text-destructive">
                   {loadMoreError}
                 </p>
               ) : null}

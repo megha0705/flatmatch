@@ -2,14 +2,13 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Home,
   Info,
   Loader2,
   MapPin,
-  MessageCircle,
   MinusCircle,
 } from 'lucide-react';
 import { Badge } from '../ui/badge';
@@ -27,29 +26,57 @@ import { EmailVerifiedPill, InitialAvatar, ScoreRing, Surface } from '../common/
 import { formatDistanceKm } from '../../utils/geo';
 import { cn } from '../../utils/cn';
 
-const BAND_BADGE_CLASS = {
-  GREAT: 'border-success-foreground/25 bg-success/40 text-success-foreground',
-  GOOD: 'border-primary/25 bg-primary/10 text-primary',
-  POSSIBLE: 'border-border bg-accent/60 text-accent-foreground',
+const BAND_BADGE_VARIANT = {
+  GREAT: 'success',
+  GOOD: 'secondary',
+  POSSIBLE: 'muted',
 };
 
 const FACTOR_TONE_STYLE = {
   GOOD: {
-    badge: 'border-success-foreground/25 bg-success/40 text-success-foreground',
     bar: 'bg-success-foreground',
+    text: 'text-success-foreground',
     Icon: CheckCircle2,
   },
   NEUTRAL: {
-    badge: 'border-border bg-muted text-muted-foreground',
-    bar: 'bg-muted-foreground',
+    bar: 'bg-muted-foreground/60',
+    text: 'text-muted-foreground',
     Icon: MinusCircle,
   },
   WARNING: {
-    badge: 'border-amber-500/30 bg-amber-500/10 text-amber-800',
-    bar: 'bg-amber-600',
+    bar: 'bg-warning-foreground',
+    text: 'text-warning-foreground',
     Icon: AlertTriangle,
   },
 };
+
+function RoomThumb({ listing }) {
+  const [photoError, setPhotoError] = useState(false);
+  const className =
+    'size-20 shrink-0 rounded-inset border border-line object-cover sm:size-24';
+
+  if (!listing?.photoUrl || photoError) {
+    return (
+      <div
+        aria-hidden="true"
+        className="grid size-20 shrink-0 place-items-center rounded-inset border border-line bg-card text-muted-foreground sm:size-24"
+      >
+        <Home className="size-6 opacity-70" />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={listing.photoUrl}
+      alt={listing.title ? `Photo of ${listing.title}` : 'Room photo'}
+      loading="lazy"
+      decoding="async"
+      onError={() => setPhotoError(true)}
+      className={className}
+    />
+  );
+}
 
 export default function RoomieMatchCard({
   match,
@@ -64,14 +91,27 @@ export default function RoomieMatchCard({
   const listings = Array.isArray(match.listings) ? match.listings : [];
   const primaryListing = listings[0] || null;
   const extraListings = listings.slice(1);
-  const highlights = Array.isArray(match.highlights) ? match.highlights.slice(0, 3) : [];
+  const highlights = Array.isArray(match.highlights) ? match.highlights : [];
   const warnings = Array.isArray(match.warnings) ? match.warnings : [];
   const factors = Array.isArray(match.factors) ? match.factors : [];
 
   const occupationText = formatOccupation(match.occupation);
   const subtitle = match.organization
-    ? `${occupationText} at ${match.organization}`
+    ? occupationText
+      ? `${occupationText} at ${match.organization}`
+      : match.organization
     : occupationText;
+
+  const scoreValue = Math.max(0, Math.min(Number(match.score) || 0, 100));
+  const bandLabel = formatMatchBand(match.band);
+  const bandVariant = BAND_BADGE_VARIANT[match.band] || 'muted';
+  const factorCountLabel = `${factors.length} shared ${
+    factors.length === 1 ? 'factor' : 'factors'
+  }`;
+  const strongCount = factors.filter((factor) => factor.tone === 'GOOD').length;
+  const warningCount = factors.filter((factor) => factor.tone === 'WARNING').length;
+  const neutralCount = factors.length - strongCount - warningCount;
+  const panelId = `match-why-${match.userId || 'match'}`;
 
   const handleToggleExpand = () => {
     const next = !expanded;
@@ -82,196 +122,291 @@ export default function RoomieMatchCard({
   };
 
   return (
-    <Surface className="flex flex-col overflow-hidden">
+    <Surface className="flex flex-col overflow-hidden transition-[border-color,box-shadow] duration-150 ease-out hover:border-line-strong hover:shadow-elevation-hover">
       <div className="flex flex-1 flex-col p-5 sm:p-6">
         <div
           className={cn(
-            'pb-5',
-            wide && 'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:items-start lg:gap-8'
+            wide && 'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)] lg:items-start lg:gap-8'
           )}
         >
           <div className="min-w-0">
-            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3">
-              <InitialAvatar name={match.name} photoUrl={match.photoUrl} size="md" />
-              <div className="min-w-0">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <h3 className="max-w-full truncate text-base font-semibold text-foreground">
+            <div className="flex items-start gap-3 sm:gap-4">
+              <div className="shrink-0 rounded-full sm:ring-4 sm:ring-primary-tint/70">
+                <InitialAvatar name={match.name} photoUrl={match.photoUrl} size="lg" />
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h3 className="type-card-title break-words text-foreground">
                     {match.name}
                     {match.age != null ? `, ${match.age}` : ''}
                   </h3>
                   {match.emailVerified ? <EmailVerifiedPill /> : null}
                 </div>
+
                 {subtitle ? (
-                  <p className="mt-1 truncate text-sm text-muted-foreground">{subtitle}</p>
+                  <p className="mt-1 break-words text-sm leading-[1.5] text-muted-foreground">
+                    {subtitle}
+                  </p>
                 ) : null}
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Badge
-                    variant="outline"
-                    className={BAND_BADGE_CLASS[match.band] || BAND_BADGE_CLASS.POSSIBLE}
-                  >
-                    {formatMatchBand(match.band)}
-                  </Badge>
-                  {primaryListing ? (
-                    <span className="text-xs text-muted-foreground">
-                      From {formatIndianPrice(primaryListing.rentPerPerson)}/mo
-                    </span>
+
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                  {bandLabel ? <Badge variant={bandVariant}>{bandLabel}</Badge> : null}
+                  {factors.length > 0 ? (
+                    <span className="text-xs text-muted-foreground">{factorCountLabel}</span>
                   ) : null}
                 </div>
               </div>
-              <ScoreRing score={match.score} compact />
+
+              <div className="shrink-0">
+                <ScoreRing score={scoreValue} />
+              </div>
             </div>
 
-            {(highlights.length > 0 || warnings.length > 0) ? (
-              <div
-                className="mt-4 flex flex-wrap gap-2"
-                aria-label="Compatibility highlights and warnings"
-              >
-                {highlights.map((reason) => (
-                  <Badge
-                    key={reason}
-                    variant="outline"
-                    className="border-success-foreground/25 bg-success/35 text-success-foreground"
-                  >
-                    <Check aria-hidden="true" />
-                    {reason}
-                  </Badge>
-                ))}
-                {warnings.map((warning) => (
-                  <Badge
-                    key={warning}
-                    variant="outline"
-                    className="border-amber-500/30 bg-amber-500/10 text-amber-900"
-                  >
-                    <AlertTriangle aria-hidden="true" />
-                    {warning}
-                  </Badge>
-                ))}
+            {highlights.length > 0 ? (
+              <div className="mt-4 rounded-inset bg-inset p-3.5 sm:p-4">
+                <p className="text-xs font-semibold text-foreground">Why you fit</p>
+                <ul className="mt-2 space-y-1.5">
+                  {highlights.map((reason) => (
+                    <li
+                      key={reason}
+                      className="flex gap-2 text-sm leading-[1.5] text-foreground"
+                    >
+                      <CheckCircle2
+                        className="mt-0.5 size-4 shrink-0 text-success-foreground"
+                        aria-hidden="true"
+                      />
+                      <span>{reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {warnings.length > 0 ? (
+              <div className="mt-2.5 rounded-inset bg-warning/60 p-3.5 sm:p-4">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-warning-foreground">
+                  <AlertTriangle className="size-3.5" aria-hidden="true" />
+                  Worth discussing
+                </p>
+                <ul className="mt-2 space-y-1.5">
+                  {warnings.map((warning) => (
+                    <li
+                      key={warning}
+                      className="flex gap-2 text-sm leading-[1.5] text-foreground"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-[0.45rem] size-1.5 shrink-0 rounded-full bg-warning-foreground"
+                      />
+                      <span>{warning}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ) : null}
           </div>
 
-          {primaryListing ? (
-            <div
-              className={cn(
-                'mt-5 rounded-lg border border-border bg-background/70 p-3.5',
-                wide && 'lg:mt-0'
-              )}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                    <MapPin className="size-3.5 shrink-0 text-primary-text" aria-hidden="true" />
-                    <span className="truncate">{primaryListing.locality}</span>
-                    <span>·</span>
-                    <span>{formatRoomType(primaryListing.roomType)}</span>
+          <div className={cn('mt-5', wide && 'lg:mt-0')}>
+            {primaryListing ? (
+              <div className="rounded-inset bg-inset p-3.5 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                    <Home className="size-4 text-primary-text" aria-hidden="true" />
+                    Room from this host
                   </p>
-                  <p className="mt-1 line-clamp-1 text-sm font-semibold text-foreground">
-                    {primaryListing.title}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {formatIndianPrice(primaryListing.rentPerPerson)}/mo
-                    {primaryListing.distanceKm != null
-                      ? ` · ~${formatDistanceKm(primaryListing.distanceKm)} away`
-                      : ''}
-                    {primaryListing.availableFrom
-                      ? ` · Available ${formatDate(primaryListing.availableFrom)}`
-                      : ''}
-                    {primaryListing.spotsAvailable != null
-                      ? ` · ${formatSpots(primaryListing.spotsAvailable)}`
-                      : ''}
-                  </p>
+                  {listings.length > 1 ? (
+                    <span className="text-xs text-muted-foreground">
+                      {listings.length} rooms fit your budget
+                    </span>
+                  ) : null}
                 </div>
-                {primaryListing.photoUrl ? (
-                  <img
-                    src={primaryListing.photoUrl}
-                    alt={primaryListing.title}
-                    loading="lazy"
-                    className="size-14 shrink-0 rounded-md object-cover border border-border"
-                  />
+
+                <div className="mt-3 flex gap-3">
+                  <RoomThumb listing={primaryListing} />
+
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                      <MapPin
+                        className="size-3.5 shrink-0 text-primary-text"
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 break-words">{primaryListing.locality}</span>
+                      {primaryListing.roomType ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{formatRoomType(primaryListing.roomType)}</span>
+                        </>
+                      ) : null}
+                    </p>
+
+                    <p className="mt-1 line-clamp-2 text-sm font-semibold leading-5 text-foreground">
+                      {primaryListing.title}
+                    </p>
+
+                    <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1">
+                      <span className="type-price text-lg text-foreground">
+                        {primaryListing.rentPerPerson != null
+                          ? formatIndianPrice(primaryListing.rentPerPerson)
+                          : 'Rent not set'}
+                      </span>
+                      {primaryListing.rentPerPerson != null ? (
+                        <span className="text-xs text-muted-foreground">
+                          /month per person
+                        </span>
+                      ) : null}
+                    </p>
+
+                    <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                      <span>
+                        {primaryListing.availableFrom
+                          ? `Available ${formatDate(primaryListing.availableFrom)}`
+                          : 'Availability not set'}
+                      </span>
+                      {primaryListing.spotsAvailable != null ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{formatSpots(primaryListing.spotsAvailable)}</span>
+                        </>
+                      ) : null}
+                      {primaryListing.distanceKm != null ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>~{formatDistanceKm(primaryListing.distanceKm)} away</span>
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
+                </div>
+
+                {extraListings.length > 0 ? (
+                  <div className="mt-3 border-t border-line pt-2">
+                    <p className="pt-1 text-xs font-medium text-muted-foreground">
+                      More rooms from this host
+                    </p>
+                    <div className="mt-1 divide-y divide-line">
+                      {extraListings.map((room) => (
+                        <button
+                          key={room.id}
+                          type="button"
+                          onClick={() => onViewRoom && onViewRoom(room.id)}
+                          className="flex min-h-[44px] w-full items-center justify-between gap-3 py-2 text-left transition-colors duration-150 hover:text-primary-text"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-foreground">
+                              {room.title}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                              {[
+                                formatRoomType(room.roomType),
+                                room.rentPerPerson != null
+                                  ? `${formatIndianPrice(room.rentPerPerson)}/mo`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          </span>
+                          <ArrowRight
+                            className="size-4 shrink-0 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ) : null}
               </div>
-
-              {extraListings.length > 0 ? (
-                <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-2.5">
-                  {extraListings.map((room) => (
-                    <button
-                      key={room.id}
-                      type="button"
-                      onClick={() => onViewRoom && onViewRoom(room.id)}
-                      className="min-h-[36px] rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:border-primary/50"
-                    >
-                      {room.title} · {formatIndianPrice(room.rentPerPerson)}/mo
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+            ) : (
+              <div className="rounded-inset bg-inset p-3.5 text-sm text-muted-foreground sm:p-4">
+                No room details are available for this match right now.
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+        <div className="mt-5 flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
           <Button
             type="button"
             variant="outline"
-            size="sm"
             aria-expanded={expanded}
+            aria-controls={panelId}
             onClick={handleToggleExpand}
-            className="min-h-[44px] rounded-lg"
+            className="min-h-[44px] w-full sm:w-auto"
           >
-            <span>See why</span>
+            {expanded ? 'Hide why' : 'See why they fit'}
             {expanded ? (
-              <ChevronUp aria-hidden="true" className="size-4" />
+              <ChevronUp aria-hidden="true" />
             ) : (
-              <ChevronDown aria-hidden="true" className="size-4" />
+              <ChevronDown aria-hidden="true" />
             )}
           </Button>
 
-          <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start">
-            {primaryListing ? (
-              <Button
-                type="button"
-                size="sm"
-                className="min-h-[44px] rounded-lg"
-                onClick={() => onViewRoom && onViewRoom(primaryListing.id)}
-              >
-                View room <ArrowRight aria-hidden="true" />
-              </Button>
-            ) : null}
+          {primaryListing ? (
             <Button
               type="button"
-              size="sm"
-              variant="outline"
-              disabled
-              aria-disabled="true"
-              aria-label="Connect (coming soon)"
-              title="Room requests and messaging are coming soon"
-              className="min-h-[44px] rounded-lg opacity-75"
+              className="min-h-[44px] w-full sm:w-auto"
+              onClick={() => onViewRoom && onViewRoom(primaryListing.id)}
             >
-              <MessageCircle aria-hidden="true" />
-              Connect (soon)
+              View room <ArrowRight aria-hidden="true" />
             </Button>
-          </div>
+          ) : null}
         </div>
       </div>
 
       {expanded ? (
-        <div className="border-t border-border bg-muted/40 p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
-              Compatibility breakdown
-            </h4>
+        <div
+          id={panelId}
+          className="animate-fade-in border-t border-line bg-muted/30 p-5 motion-reduce:animate-none sm:p-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h4 className="type-card-title text-base">Why you match</h4>
+              <p className="mt-1 text-sm leading-[1.55] text-muted-foreground">
+                {factors.length > 0
+                  ? `${scoreValue}% overall compatibility across ${factorCountLabel}.`
+                  : `${scoreValue}% overall compatibility.`}
+              </p>
+            </div>
+
             {refreshingMatch ? (
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+              >
                 <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                Refreshing...
+                Refreshing details…
               </span>
             ) : null}
           </div>
 
+          {factors.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+              {strongCount > 0 ? (
+                <span className="inline-flex items-center gap-1 text-success-foreground">
+                  <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                  {strongCount} strong {strongCount === 1 ? 'fit' : 'fits'}
+                </span>
+              ) : null}
+              {neutralCount > 0 ? (
+                <span className="inline-flex items-center gap-1 text-muted-foreground">
+                  <MinusCircle className="size-3.5" aria-hidden="true" />
+                  {neutralCount} neutral
+                </span>
+              ) : null}
+              {warningCount > 0 ? (
+                <span className="inline-flex items-center gap-1 text-warning-foreground">
+                  <AlertTriangle className="size-3.5" aria-hidden="true" />
+                  {warningCount} worth discussing
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
           {matchRefreshNotice ? (
             <div
               role="status"
-              className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900"
+              className="mt-3 flex items-start gap-2 rounded-inset bg-warning/60 p-3 text-sm text-warning-foreground"
             >
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>{matchRefreshNotice}</span>
@@ -279,7 +414,7 @@ export default function RoomieMatchCard({
           ) : null}
 
           {factors.length > 0 ? (
-            <div className="grid gap-3">
+            <div className="mt-4 divide-y divide-line">
               {factors.map((factor, idx) => {
                 const tone = FACTOR_TONE_STYLE[factor.tone] || FACTOR_TONE_STYLE.NEUTRAL;
                 const ToneIcon = tone.Icon;
@@ -288,45 +423,62 @@ export default function RoomieMatchCard({
                 return (
                   <div
                     key={`${factor.label}-${idx}`}
-                    className="rounded-lg border border-border bg-card p-3.5 space-y-2"
+                    className="py-3.5 first:pt-0 last:pb-0"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-foreground">{factor.label}</span>
-                      <Badge variant="outline" className={tone.badge}>
-                        <ToneIcon aria-hidden="true" />
-                        <span>{formatFactorTone(factor.tone)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{pct}%</span>
-                      </Badge>
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
+                        <ToneIcon
+                          className={cn('size-4 shrink-0', tone.text)}
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 break-words">{factor.label}</span>
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <span className={cn('text-xs font-medium', tone.text)}>
+                          {formatFactorTone(factor.tone)}
+                        </span>
+                        <span className="text-sm font-semibold tabular-nums text-foreground">
+                          {pct}%
+                        </span>
+                      </span>
                     </div>
+
                     <div
                       role="progressbar"
                       aria-valuenow={pct}
                       aria-valuemin={0}
                       aria-valuemax={100}
+                      aria-valuetext={`${pct}% — ${formatFactorTone(factor.tone)}`}
                       aria-label={`${factor.label} compatibility score`}
-                      className="h-2 w-full overflow-hidden rounded-full bg-muted"
+                      className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-line/70"
                     >
                       <div
-                        className={`h-full rounded-full transition-all duration-300 ${tone.bar}`}
+                        className={cn(
+                          'match-factor-bar h-full rounded-full transition-[width] duration-300',
+                          tone.bar
+                        )}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <p className="text-xs leading-5 text-muted-foreground">{factor.reason}</p>
+
+                    <p className="mt-1.5 text-sm leading-[1.55] text-muted-foreground">
+                      {factor.reason}
+                    </p>
                   </div>
                 );
               })}
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground">
-              No shared factor details available for this match yet.
+            <p className="mt-4 rounded-inset bg-card/70 p-3 text-sm text-muted-foreground">
+              No shared factor details are available for this match yet.
             </p>
           )}
 
-          <p className="flex items-start gap-2 rounded-lg border border-border bg-card/80 p-3 text-xs text-muted-foreground">
+          <p className="mt-4 flex items-start gap-2 rounded-inset bg-card/70 p-3 text-xs leading-[1.55] text-muted-foreground">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
-              Scores compare the habits you both shared. Deal-breakers and gender preferences are applied by the server before ranking.
+              Scores compare the habits you both shared. Deal-breakers and gender preferences are
+              applied before ranking.
             </span>
           </p>
         </div>
