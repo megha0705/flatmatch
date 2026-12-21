@@ -148,5 +148,26 @@ export function capitalizeWords(str) {
     .join(' ');
 }
 
+const KNOWN_CITY_LABELS = [
+  'Bengaluru',
+  'Bangalore',
+  'Mumbai',
+  'Pune',
+  'Delhi NCR',
+  'Kolkata',
+  'Hyderabad',
+  'Chennai',
+];
+
+export function formatCity(str) {
+  if (!str) return '';
+  const trimmed = String(str).trim();
+  if (!trimmed) return '';
+  const match = KNOWN_CITY_LABELS.find(
+    (city) => city.toLowerCase() === trimmed.toLowerCase()
+  );
+  return match || capitalizeWords(trimmed);
+}
+
 export { formatBudgetRange, formatPreferenceLabel } from './preferencesConstants';
 

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
+  Armchair,
   BadgeCheck,
   BedDouble,
+  CalendarDays,
   Check,
   Home,
   MapPin,
@@ -12,7 +14,7 @@ import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { cn } from '../../utils/cn';
 import {
-  capitalizeWords,
+  formatCity,
   formatDate,
   formatFurnishing,
   formatIndianPrice,
@@ -141,58 +143,78 @@ export function ListingStatusBadge({ status }) {
   return <Badge variant="warning">Paused</Badge>;
 }
 
-export function ListingCard({ listing, workLocation = null, onViewListing, className = '' }) {
+export function ListingCard({
+  listing,
+  workLocation = null,
+  onViewListing,
+  distanceContext = null,
+  className = '',
+}) {
   const [photoError, setPhotoError] = useState(false);
-  const firstPhoto = listing.photos?.[0]?.url || null;
+  const photos = Array.isArray(listing.photos) ? listing.photos.filter(Boolean) : [];
+  const firstPhoto = photos[0]?.url || null;
   const isOwnerVerified = Boolean(listing.owner?.emailVerified);
+  const roomTypeLabel = formatRoomType(listing.roomType);
+  const furnishingLabel = listing.furnishing ? formatFurnishing(listing.furnishing) : '';
+  const availableLabel = listing.availableFrom ? formatDate(listing.availableFrom) : '';
+  const rentLabel =
+    listing.rentPerPerson !== null && listing.rentPerPerson !== undefined
+      ? formatIndianPrice(listing.rentPerPerson)
+      : '';
+  const amenities = Array.isArray(listing.amenities)
+    ? listing.amenities.filter((item) => typeof item === 'string' && item.trim())
+    : [];
+  const shownAmenities = amenities.slice(0, 3);
+  const remainingAmenities = amenities.length - shownAmenities.length;
+
   const distKm =
     listing.distanceKm != null
       ? Number(listing.distanceKm)
       : workLocation && listing.lat != null && listing.lng != null
         ? haversineDistanceKm(listing.lat, listing.lng, workLocation.lat, workLocation.lng)
         : null;
-  const distLabel = distKm !== null ? formatDistanceKm(distKm) : '';
+  const distLabel = distKm !== null && Number.isFinite(distKm) ? formatDistanceKm(distKm) : '';
   const distContext =
     listing.distanceKm != null
-      ? 'from your search location'
-      : workLocation
+      ? distanceContext || 'from your saved location'
+      : workLocation?.label
         ? `from ${workLocation.label}`
         : '';
 
   return (
     <Surface
       className={cn(
-        'flex flex-col overflow-hidden transition-[border-color,box-shadow] duration-150 ease-out hover:border-line-strong hover:shadow-elevation-hover',
+        'flex min-w-0 flex-col overflow-hidden transition-[border-color,box-shadow] duration-150 ease-out hover:border-line-strong hover:shadow-elevation-hover',
         className
       )}
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-inset">
         {firstPhoto && !photoError ? (
           <img
-            alt={listing.title || `${formatRoomType(listing.roomType)} in ${listing.locality}`}
+            alt={listing.title || `${roomTypeLabel || 'Room'} in ${listing.locality || ''}`}
             className="h-full w-full object-cover"
             loading="lazy"
+            decoding="async"
             src={firstPhoto}
             onError={() => setPhotoError(true)}
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-inset text-muted-foreground">
-            <Home className="size-8 opacity-60" aria-hidden="true" />
+            <Home className="size-9 opacity-60" aria-hidden="true" />
             <span className="text-sm font-medium">No photo added</span>
           </div>
         )}
-        <Badge
-          variant="outline"
-          className="absolute left-3 top-3 border-line bg-card/95 text-foreground shadow-elevation"
-        >
-          <BedDouble aria-hidden="true" />
-          {formatRoomType(listing.roomType)}
-        </Badge>
-        {listing.spotsAvailable != null ? (
+        {roomTypeLabel ? (
           <Badge
-            variant="success"
-            className="absolute right-3 top-3 shadow-elevation"
+            variant="outline"
+            className="absolute left-3 top-3 border-line bg-card/95 text-foreground shadow-elevation"
           >
+            <BedDouble aria-hidden="true" />
+            {roomTypeLabel}
+          </Badge>
+        ) : null}
+        {listing.spotsAvailable != null ? (
+          <Badge variant="success" className="absolute right-3 top-3 shadow-elevation">
             {formatSpots(listing.spotsAvailable)}
           </Badge>
         ) : null}
@@ -201,38 +223,55 @@ export function ListingCard({ listing, workLocation = null, onViewListing, class
       <div className="flex flex-1 flex-col p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted-foreground">
           <MapPin aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
-          <span className="min-w-0 truncate">
-            {listing.locality}, {capitalizeWords(listing.city)}
+          <span className="min-w-0 break-words">
+            {[listing.locality, formatCity(listing.city)].filter(Boolean).join(', ')}
           </span>
           {isOwnerVerified ? <EmailVerifiedPill /> : null}
         </div>
 
-        <h3 className="type-card-title mt-3 line-clamp-2 text-foreground">
-          {listing.title}
-        </h3>
-
-        <p className="mt-2 text-sm leading-[1.55] text-muted-foreground">
-          {listing.availableFrom ? `Available ${formatDate(listing.availableFrom)}` : 'Available now'}
-          {listing.furnishing ? ` · ${formatFurnishing(listing.furnishing)}` : ''}
-        </p>
-
         {distLabel ? (
-          <p className="mt-1.5 flex items-start gap-1.5 text-sm leading-[1.55] text-muted-foreground">
-            <Navigation aria-hidden="true" className="mt-1 size-3.5 shrink-0 text-primary-text" />
-            <span>
+          <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Navigation aria-hidden="true" className="size-3.5 shrink-0 text-primary-text" />
+            <span className="min-w-0 truncate">
               ~{distLabel} {distContext}
             </span>
           </p>
         ) : null}
 
-        <div className="mt-auto pt-5">
+        <h3 className="type-card-title mt-2.5 line-clamp-2 break-words text-foreground">
+          {listing.title}
+        </h3>
+
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
+          {furnishingLabel ? (
+            <p className="flex min-w-0 items-center gap-1.5">
+              <Armchair aria-hidden="true" className="size-4 shrink-0" />
+              <span>{furnishingLabel}</span>
+            </p>
+          ) : null}
+          <p className="flex min-w-0 items-center gap-1.5">
+            <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
+            <span>
+              {availableLabel ? `Available ${availableLabel}` : 'Availability not set'}
+            </span>
+          </p>
+        </div>
+
+        {shownAmenities.length > 0 ? (
+          <p className="mt-2.5 line-clamp-2 text-sm leading-[1.55] text-muted-foreground">
+            {shownAmenities.join(', ')}
+            {remainingAmenities > 0 ? ` +${remainingAmenities} more` : ''}
+          </p>
+        ) : null}
+
+        <div className="mt-auto pt-4">
           <div className="flex items-end justify-between gap-3 border-t border-line pt-4">
             <p className="min-w-0">
-              <span className="type-price block text-xl leading-7 text-foreground sm:text-2xl">
-                {formatIndianPrice(listing.rentPerPerson)}
+              <span className="type-price block text-[1.375rem] leading-7 text-foreground sm:text-2xl">
+                {rentLabel || 'Rent not set'}
               </span>
               <span className="mt-0.5 block text-xs font-medium text-muted-foreground">
-                per month
+                {rentLabel ? 'per month' : 'Monthly rent'}
               </span>
             </p>
             <Button
@@ -240,7 +279,7 @@ export function ListingCard({ listing, workLocation = null, onViewListing, class
               onClick={() => onViewListing && onViewListing(listing.id)}
               variant="outline"
             >
-              View room
+              View details
             </Button>
           </div>
         </div>

@@ -1,31 +1,52 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  X,
-  MapPin,
+  AlertCircle,
   Check,
-  MessageSquare,
   ChevronLeft,
   ChevronRight,
   Home,
-  AlertCircle,
-  RefreshCw,
   LogIn,
+  MapPin,
+  MessageSquare,
   Navigation,
+  RefreshCw,
+  X,
 } from 'lucide-react';
 import LeafletMap from '../common/LeafletMap';
 import { reverseGeocode } from '../../api/geocoding';
 import { formatDistanceKm, haversineDistanceKm } from '../../utils/geo';
 import {
-  formatRoomType,
+  formatCity,
+  formatDate,
+  formatFlatmates,
   formatFurnishing,
   formatGenderAllowed,
   formatIndianPrice,
-  formatDate,
+  formatRoomType,
   formatSpots,
-  formatFlatmates,
-  capitalizeWords,
 } from '../../utils/formatters';
-import EmailVerifiedBadge from '../common/EmailVerifiedBadge';
+import { EmailVerifiedPill, InitialAvatar } from '../common/SharedUI';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
+import { cn } from '../../utils/cn';
+
+const CLOSE_BUTTON_CLASS =
+  'absolute right-3 top-3 z-30 inline-flex size-11 items-center justify-center rounded-full border border-line bg-card/95 text-foreground shadow-elevation backdrop-blur-sm transition-colors duration-150 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+
+const GALLERY_BUTTON_CLASS =
+  'absolute top-1/2 z-10 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-card/95 text-foreground shadow-elevation backdrop-blur-sm transition-colors duration-150 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card';
+
+function DetailFact({ label, value }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium leading-[1.5] text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm font-semibold leading-[1.55] text-foreground">
+        {value}
+      </dd>
+    </div>
+  );
+}
 
 export default function ListingDetailsModal({
   listing,
@@ -40,13 +61,11 @@ export default function ListingDetailsModal({
 }) {
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [failedPhotoUrls, setFailedPhotoUrls] = useState({});
-  const [ownerPhotoError, setOwnerPhotoError] = useState(false);
   const [reverseAddress, setReverseAddress] = useState('');
 
   useEffect(() => {
     setActivePhotoIdx(0);
     setFailedPhotoUrls({});
-    setOwnerPhotoError(false);
   }, [listing?.id, isOpen]);
 
   useEffect(() => {
@@ -68,127 +87,96 @@ export default function ListingDetailsModal({
     };
   }, [isOpen, listing?.id, listing?.lat, listing?.lng]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  const handleOpenChange = (open) => {
+    if (!open) onClose?.();
+  };
 
   if (loading) {
     return (
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm overflow-y-auto"
-        onClick={onClose}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Loading room details"
-      >
-        <div
-          className="bg-white rounded-3xl w-full max-w-3xl my-8 overflow-hidden shadow-2xl border border-stone-100 relative p-8 space-y-6 animate-pulse"
-          onClick={(e) => e.stopPropagation()}
-        >
+      <Dialog onOpenChange={handleOpenChange} open={isOpen}>
+        <DialogContent hideClose className="max-w-3xl gap-0 overflow-hidden p-0 sm:p-0">
+          <DialogTitle className="sr-only">Loading room details</DialogTitle>
           <button
-            type="button"
-            onClick={onClose}
             aria-label="Close room details"
-            className="absolute top-4 right-4 z-20 min-w-[44px] min-h-[44px] rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737]"
+            className={CLOSE_BUTTON_CLASS}
+            onClick={onClose}
+            type="button"
           >
-            <X className="w-5 h-5" />
+            <X aria-hidden="true" className="size-5" />
           </button>
-          <div className="h-64 rounded-2xl bg-stone-200" />
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="h-16 rounded-2xl bg-stone-200" />
-            <div className="h-16 rounded-2xl bg-stone-200" />
-            <div className="h-16 rounded-2xl bg-stone-200" />
-            <div className="h-16 rounded-2xl bg-stone-200" />
+          <div aria-busy="true" className="animate-pulse">
+            <div className="h-56 w-full bg-inset sm:h-72" />
+            <div className="space-y-4 p-5 sm:p-7">
+              <div className="h-6 w-2/3 rounded bg-inset" />
+              <div className="h-4 w-1/2 rounded bg-inset" />
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[1, 2, 3, 4].map((item) => (
+                  <div className="h-16 rounded-inset bg-inset" key={item} />
+                ))}
+              </div>
+              <div className="h-24 rounded-inset bg-inset" />
+            </div>
           </div>
-          <div className="h-20 rounded-2xl bg-stone-200" />
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
     );
   }
 
   if (error || !listing) {
     const isAuthErr = errorStatus === 401 || errorStatus === 403;
+    const isExpiredSession = /expired|sign in again/i.test(String(error || ''));
     return (
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm overflow-y-auto"
-        onClick={onClose}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Room details error"
-      >
-        <div
-          className="bg-white rounded-3xl w-full max-w-md my-8 p-8 shadow-2xl border border-stone-100 relative text-center space-y-4"
-          onClick={(e) => e.stopPropagation()}
-        >
+      <Dialog onOpenChange={handleOpenChange} open={isOpen}>
+        <DialogContent hideClose className="max-w-md">
           <button
-            type="button"
-            onClick={onClose}
             aria-label="Close room details"
-            className="absolute top-4 right-4 min-w-[44px] min-h-[44px] rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737]"
+            className={CLOSE_BUTTON_CLASS}
+            onClick={onClose}
+            type="button"
           >
-            <X className="w-5 h-5" />
+            <X aria-hidden="true" className="size-5" />
           </button>
-          <div className="w-12 h-12 rounded-full bg-red-100 text-red-700 flex items-center justify-center mx-auto">
-            <AlertCircle className="w-6 h-6" aria-hidden="true" />
-          </div>
-          <div>
-            <h2 className="text-lg font-bold text-stone-900">
-              {isAuthErr ? 'Please log in again' : 'Unable to load room'}
-            </h2>
-            <p className="text-xs sm:text-sm text-stone-700 mt-1">
+          <div className="pt-6 text-center">
+            <div className="mx-auto grid size-12 place-items-center rounded-full bg-destructive-soft text-destructive">
+              <AlertCircle aria-hidden="true" className="size-6" />
+            </div>
+            <DialogTitle className="mt-3 text-xl">
+              {isAuthErr
+                ? isExpiredSession
+                  ? 'Please sign in again'
+                  : 'Sign in to view room details'
+                : 'Unable to load room'}
+            </DialogTitle>
+            <p className="mt-1.5 text-sm leading-[1.55] text-muted-foreground">
               {error || 'This room listing could not be loaded.'}
             </p>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-center">
+              {isAuthErr && onRequireLogin ? (
+                <Button onClick={onRequireLogin} type="button">
+                  <LogIn aria-hidden="true" />
+                  {isExpiredSession ? 'Sign in again' : 'Sign in'}
+                </Button>
+              ) : onRetry ? (
+                <Button onClick={onRetry} type="button">
+                  <RefreshCw aria-hidden="true" />
+                  Try again
+                </Button>
+              ) : null}
+              <Button onClick={onClose} type="button" variant="outline">
+                Close
+              </Button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-            {isAuthErr && onRequireLogin ? (
-              <button
-                type="button"
-                onClick={onRequireLogin}
-                className="min-h-[44px] bg-[#DE5737] hover:bg-[#CA4929] text-white font-bold px-6 py-2.5 rounded-full text-xs sm:text-sm inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737]"
-              >
-                <LogIn className="w-4 h-4" aria-hidden="true" />
-                <span>Log In Again</span>
-              </button>
-            ) : (
-              onRetry && (
-                <button
-                  type="button"
-                  onClick={onRetry}
-                  className="min-h-[44px] bg-[#DE5737] hover:bg-[#CA4929] text-white font-bold px-6 py-2.5 rounded-full text-xs sm:text-sm inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737]"
-                >
-                  <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                  <span>Retry</span>
-                </button>
-              )
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[44px] bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold px-5 py-2.5 rounded-full text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737]"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
     );
   }
 
-  const photos =
-    listing.photos && listing.photos.length > 0
-      ? listing.photos.map((p) => p.url).filter(Boolean)
-      : [];
-
-  const activePhotoUrl = photos[activePhotoIdx] || null;
+  const photos = Array.isArray(listing.photos)
+    ? listing.photos.map((photo) => photo?.url).filter(Boolean)
+    : [];
+  const activeIdx = photos.length > 0 ? Math.min(activePhotoIdx, photos.length - 1) : 0;
+  const activePhotoUrl = photos[activeIdx] || null;
   const activePhotoFailed = activePhotoUrl ? Boolean(failedPhotoUrls[activePhotoUrl]) : true;
 
   const nextPhoto = () => {
@@ -201,292 +189,415 @@ export default function ListingDetailsModal({
     setActivePhotoIdx((prev) => (prev - 1 + photos.length) % photos.length);
   };
 
-  const isOwnerVerified = Boolean(listing.owner?.emailVerified || listing.owner?.verified);
+  const owner = listing.owner || null;
+  const ownerName = owner?.name || '';
+  const ownerPhotoUrl = owner?.photoUrl || null;
+  const isOwnerVerified = Boolean(owner?.emailVerified || owner?.verified);
+
+  const rentText =
+    listing.rentPerPerson !== null && listing.rentPerPerson !== undefined
+      ? formatIndianPrice(listing.rentPerPerson)
+      : '';
+  const depositText =
+    listing.deposit !== null && listing.deposit !== undefined
+      ? formatIndianPrice(listing.deposit)
+      : 'Not specified';
+  const roomTypeLabel = formatRoomType(listing.roomType) || 'Room';
+  const furnishingText = formatFurnishing(listing.furnishing) || 'Not specified';
+  const availabilityText = formatDate(listing.availableFrom) || 'Not specified';
+  const spotsText =
+    listing.spotsAvailable !== null && listing.spotsAvailable !== undefined
+      ? formatSpots(listing.spotsAvailable)
+      : 'Not specified';
+  const flatmatesText =
+    listing.currentFlatmates !== null && listing.currentFlatmates !== undefined
+      ? formatFlatmates(listing.currentFlatmates)
+      : 'Not specified';
+  const genderText = formatGenderAllowed(listing.genderAllowed) || 'Not specified';
+  const description = typeof listing.description === 'string' ? listing.description.trim() : '';
+  const amenities = Array.isArray(listing.amenities)
+    ? listing.amenities.filter((item) => typeof item === 'string' && item.trim())
+    : [];
+
+  const hasCoords =
+    listing.lat != null &&
+    listing.lng != null &&
+    Number.isFinite(Number(listing.lat)) &&
+    Number.isFinite(Number(listing.lng));
+  const distKm = (() => {
+    if (listing.distanceKm != null && Number.isFinite(Number(listing.distanceKm))) {
+      return Number(listing.distanceKm);
+    }
+    if (hasCoords && workLocation?.lat != null && workLocation?.lng != null) {
+      return haversineDistanceKm(listing.lat, listing.lng, workLocation.lat, workLocation.lng);
+    }
+    return null;
+  })();
+  const distLabel =
+    distKm !== null && distKm !== undefined && Number.isFinite(Number(distKm))
+      ? formatDistanceKm(distKm)
+      : '';
+  const distOrigin =
+    listing.distanceKm != null ? 'your saved location' : workLocation?.label || 'your location';
+  const exactMapsUrl = hasCoords
+    ? `https://www.google.com/maps/search/?api=1&query=${listing.lat},${listing.lng}`
+    : '';
+  const fallbackAddress = [
+    listing.addressHint,
+    listing.locality,
+    formatCity(listing.city),
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const addressText = reverseAddress || fallbackAddress || 'Location shown on the map';
+
+  const locationLine = [listing.locality, formatCity(listing.city)]
+    .filter(Boolean)
+    .join(', ');
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-200"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="listing-modal-title"
-    >
-      <div
-        className="bg-white rounded-3xl w-full max-w-3xl my-8 overflow-hidden shadow-2xl border border-stone-100 relative animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]"
-        onClick={(e) => e.stopPropagation()}
+    <Dialog onOpenChange={handleOpenChange} open={isOpen}>
+      <DialogContent
+        hideClose
+        className="flex max-h-[92dvh] w-full max-w-5xl flex-col gap-0 overflow-hidden border-line p-0 sm:max-h-[90dvh] sm:max-w-5xl sm:p-0"
       >
-        {/* Close Button */}
         <button
-          type="button"
-          onClick={onClose}
           aria-label="Close room details"
-          className="absolute top-3 right-3 z-20 min-w-[44px] min-h-[44px] rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className={CLOSE_BUTTON_CLASS}
+          onClick={onClose}
+          type="button"
         >
-          <X className="w-5 h-5" />
+          <X aria-hidden="true" className="size-5" />
         </button>
 
-        {/* Top Media Banner */}
-        <div className="relative h-72 sm:h-80 bg-stone-900 shrink-0">
-          {activePhotoUrl && !activePhotoFailed ? (
-            <img
-              src={activePhotoUrl}
-              alt={listing.title}
-              loading="lazy"
-              onError={() =>
-                setFailedPhotoUrls((prev) => ({ ...prev, [activePhotoUrl]: true }))
-              }
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center bg-stone-800 text-stone-300 gap-2">
-              <Home className="w-12 h-12 text-stone-400" aria-hidden="true" />
-              <span className="text-xs font-semibold">No room photo available</span>
-            </div>
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
-
-          {/* Carousel Arrows */}
-          {photos.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={prevPhoto}
-                aria-label="Previous photo"
-                className="absolute left-3 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-full bg-white/85 hover:bg-white text-stone-900 flex items-center justify-center shadow-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737]"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={nextPhoto}
-                aria-label="Next photo"
-                className="absolute right-3 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-full bg-white/85 hover:bg-white text-stone-900 flex items-center justify-center shadow-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737]"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </>
-          )}
-
-          {/* Photo Counter */}
-          {photos.length > 0 && (
-            <div className="absolute top-4 left-4 bg-black/65 backdrop-blur-md text-white px-3 py-1 rounded-full text-xs font-semibold">
-              {activePhotoIdx + 1} / {photos.length} Photos
-            </div>
-          )}
-
-          {/* Title & Location Overlay */}
-          <div className="absolute bottom-4 left-4 right-4 text-white">
-            <span className="inline-block bg-[#DE5737] text-white px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider mb-2">
-              {formatRoomType(listing.roomType)}
-            </span>
-            <h2
-              id="listing-modal-title"
-              className="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight"
-            >
-              {listing.title}
-            </h2>
-            <div className="flex items-center gap-2 text-xs text-stone-200 mt-1">
-              <MapPin className="w-3.5 h-3.5 text-[#DE5737] shrink-0" aria-hidden="true" />
-              <span>
-                {listing.locality}, {capitalizeWords(listing.city)}{' '}
-                {listing.addressHint && `(${listing.addressHint})`}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Scrollable Details Body */}
-        <div className="p-6 sm:p-8 overflow-y-auto space-y-6">
-          {/* Key Facts Highlights */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#FAF7F2] p-4 rounded-2xl border border-[#ECE4DB]">
-            <div>
-              <span className="text-[11px] text-stone-600 font-bold uppercase tracking-wider block">
-                Rent
-              </span>
-              <span className="text-lg font-black text-[#C44224]">
-                {formatIndianPrice(listing.rentPerPerson)}
-                <span className="text-xs text-stone-600 font-normal">/mo</span>
-              </span>
-            </div>
-            <div>
-              <span className="text-[11px] text-stone-600 font-bold uppercase tracking-wider block">
-                Deposit
-              </span>
-              <span className="text-base font-bold text-stone-900">
-                {listing.deposit ? formatIndianPrice(listing.deposit) : 'N/A'}
-              </span>
-            </div>
-            <div>
-              <span className="text-[11px] text-stone-600 font-bold uppercase tracking-wider block">
-                Furnishing
-              </span>
-              <span className="text-sm font-bold text-stone-900">
-                {formatFurnishing(listing.furnishing)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[11px] text-stone-600 font-bold uppercase tracking-wider block">
-                Available From
-              </span>
-              <span className="text-sm font-bold text-stone-900">
-                {formatDate(listing.availableFrom) || 'Immediately'}
-              </span>
-            </div>
-          </div>
-
-          {/* Description */}
-          {listing.description && (
-            <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-stone-900 mb-2">
-                About this Home
-              </h3>
-              <p className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-line">
-                {listing.description}
-              </p>
-            </div>
-          )}
-
-          {/* Additional Info Badges with Proper Pluralisation and Friendly Enums */}
-          <div className="flex flex-wrap gap-2 text-xs">
-            <span className="px-3 py-1 rounded-full bg-stone-100 text-stone-800 font-medium">
-              {formatFlatmates(listing.currentFlatmates)}
-            </span>
-            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-900 font-semibold border border-emerald-200">
-              {formatSpots(listing.spotsAvailable)}
-            </span>
-            <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-900 font-medium border border-amber-200">
-              Gender allowed: {formatGenderAllowed(listing.genderAllowed)}
-            </span>
-          </div>
-
-          {/* Amenities */}
-          {listing.amenities && listing.amenities.length > 0 && (
-            <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-stone-900 mb-3">
-                Amenities &amp; Perks
-              </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {listing.amenities.map((amenity, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center gap-2 text-xs font-semibold text-stone-800 bg-stone-50 p-2.5 rounded-xl border border-stone-200/80"
-                  >
-                    <Check className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-                    <span>{amenity}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Location Map & Haversine Distance */}
-          {listing.lat != null && listing.lng != null && (() => {
-            const distKm =
-              listing.distanceKm != null
-                ? Number(listing.distanceKm)
-                : workLocation
-                  ? haversineDistanceKm(listing.lat, listing.lng, workLocation.lat, workLocation.lng)
-                  : null;
-            const distLabel = distKm !== null ? formatDistanceKm(distKm) : '';
-            const distOrigin =
-              listing.distanceKm != null
-                ? 'your saved area'
-                : workLocation?.label || 'your anchor';
-            const exactMapsUrl = `https://www.google.com/maps/search/?api=1&query=${listing.lat},${listing.lng}`;
-            const fallbackAddress = [
-              listing.addressHint,
-              listing.locality,
-              capitalizeWords(listing.city),
-            ]
-              .filter(Boolean)
-              .join(', ');
-            const addressText = reverseAddress || fallbackAddress;
-            return (
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-stone-900">
-                    Flat location
-                  </h3>
-                  {distLabel && (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1 rounded-full">
-                      <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>~{distLabel} from {distOrigin}</span>
-                    </span>
-                  )}
-                </div>
-                <LeafletMap
-                  listings={[listing]}
-                  workLocation={workLocation}
-                  showExactPin
-                  heightClass="h-64 sm:h-72"
-                  zoom={16}
-                />
-                <div className="mt-3 flex flex-col gap-3 rounded-xl border border-stone-200 bg-[#FAF7F2] p-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="flex items-start gap-2 text-sm leading-5 text-stone-700">
-                    <MapPin
-                      className="mt-0.5 w-4 h-4 shrink-0 text-[#DE5737]"
-                      aria-hidden="true"
-                    />
-                    <span>{addressText}</span>
-                  </p>
-                  <a
-                    href={exactMapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#DE5737] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#C44224] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DE5737] focus-visible:ring-offset-2"
-                  >
-                    <Navigation className="w-4 h-4" aria-hidden="true" />
-                    Get directions
-                  </a>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Host Card with Owner Name, Email Verified Badge, and Disabled Contact (coming soon) */}
-          <div className="bg-[#FAF7F2] p-4 sm:p-5 rounded-2xl border border-[#ECE4DB] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              {listing.owner?.photoUrl && !ownerPhotoError ? (
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="relative bg-inset">
+            <div className="relative h-56 w-full overflow-hidden bg-inset sm:h-80 lg:h-[400px]">
+              {activePhotoUrl && !activePhotoFailed ? (
                 <img
-                  src={listing.owner.photoUrl}
-                  alt={listing.owner.name || 'Flatmate Host'}
+                  alt={
+                    photos.length > 1
+                      ? `${listing.title} — photo ${activeIdx + 1} of ${photos.length}`
+                      : listing.title
+                  }
+                  className="h-full w-full object-cover"
+                  decoding="async"
                   loading="lazy"
-                  onError={() => setOwnerPhotoError(true)}
-                  className="w-12 h-12 rounded-full object-cover border border-stone-200 shrink-0"
+                  onError={() =>
+                    setFailedPhotoUrls((prev) => ({ ...prev, [activePhotoUrl]: true }))
+                  }
+                  src={activePhotoUrl}
                 />
               ) : (
-                <div className="w-12 h-12 rounded-full bg-[#DE5737] text-white font-extrabold text-lg flex items-center justify-center uppercase shrink-0">
-                  {listing.owner?.name ? listing.owner.name[0] : 'H'}
+                <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-inset text-muted-foreground">
+                  <Home aria-hidden="true" className="size-12 opacity-60" />
+                  <span className="text-sm font-medium">No photos added</span>
                 </div>
               )}
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="text-sm font-bold text-stone-900">
-                    {listing.owner?.name || 'Flatmate Host'}
-                  </h4>
-                  {isOwnerVerified && <EmailVerifiedBadge />}
-                </div>
-                <p className="text-xs text-stone-600 mt-0.5">Listing Owner on roomie</p>
-              </div>
+
+              <Badge
+                className="absolute left-4 top-4 z-10 border-line bg-card/95 text-foreground shadow-elevation"
+                variant="outline"
+              >
+                {roomTypeLabel}
+              </Badge>
+
+              {photos.length > 1 ? (
+                <>
+                  <button
+                    aria-label="Previous photo"
+                    className={cn(GALLERY_BUTTON_CLASS, 'left-3')}
+                    onClick={prevPhoto}
+                    type="button"
+                  >
+                    <ChevronLeft aria-hidden="true" className="size-5" />
+                  </button>
+                  <button
+                    aria-label="Next photo"
+                    className={cn(GALLERY_BUTTON_CLASS, 'right-3')}
+                    onClick={nextPhoto}
+                    type="button"
+                  >
+                    <ChevronRight aria-hidden="true" className="size-5" />
+                  </button>
+                </>
+              ) : null}
+
+              {photos.length > 0 ? (
+                <span className="absolute bottom-4 left-4 z-10 inline-flex min-h-[28px] items-center rounded-full border border-line bg-card/95 px-3 text-xs font-medium tabular-nums text-foreground shadow-elevation">
+                  {activeIdx + 1} / {photos.length}
+                </span>
+              ) : null}
             </div>
 
-            <div className="flex flex-col sm:items-end gap-1">
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                className="min-h-[44px] bg-stone-200/80 text-stone-600 font-bold px-5 py-2.5 rounded-full text-xs sm:text-sm flex items-center gap-2 cursor-not-allowed opacity-85 shadow-none border border-stone-300/80"
-              >
-                <MessageSquare className="w-4 h-4" aria-hidden="true" />
-                <span>Contact (coming soon)</span>
-              </button>
-              <p className="text-[11px] text-stone-600">
-                Direct owner messaging is under development.
-              </p>
+            {photos.length > 1 ? (
+              <div className="border-b border-line bg-card px-4 py-3 sm:px-6">
+                <div
+                  aria-label="Room photo gallery"
+                  className="flex gap-2 overflow-x-auto pb-1"
+                >
+                  {photos.map((url, index) => {
+                    const failed = Boolean(failedPhotoUrls[url]);
+                    const selected = index === activeIdx;
+                    return (
+                      <button
+                        aria-current={selected ? 'true' : undefined}
+                        aria-label={`Show photo ${index + 1} of ${photos.length}`}
+                        className={cn(
+                          'relative h-16 w-24 shrink-0 overflow-hidden rounded-control border-2 bg-inset transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                          selected
+                            ? 'border-primary'
+                            : 'border-transparent hover:border-line-strong'
+                        )}
+                        key={`${url}-${index}`}
+                        onClick={() => setActivePhotoIdx(index)}
+                        type="button"
+                      >
+                        {failed ? (
+                          <span className="grid h-full w-full place-items-center text-muted-foreground">
+                            <Home aria-hidden="true" className="size-4" />
+                          </span>
+                        ) : (
+                          <img
+                            alt=""
+                            className="h-full w-full object-cover"
+                            decoding="async"
+                            loading="lazy"
+                            onError={() =>
+                              setFailedPhotoUrls((prev) => ({ ...prev, [url]: true }))
+                            }
+                            src={url}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_310px] lg:gap-8 lg:p-8">
+            <div className="min-w-0 space-y-6">
+              <header>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary">{roomTypeLabel}</Badge>
+                  <Badge variant="success">{spotsText}</Badge>
+                </div>
+                <DialogTitle className="mt-2.5 text-2xl leading-tight break-words sm:text-[1.75rem]">
+                  {listing.title}
+                </DialogTitle>
+                <p className="mt-2 flex items-start gap-2 text-sm leading-[1.55] text-muted-foreground">
+                  <MapPin
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-primary-text"
+                  />
+                  <span>
+                    {locationLine || 'Location not specified'}
+                    {listing.addressHint ? ` — ${listing.addressHint}` : ''}
+                  </span>
+                </p>
+                {distLabel ? (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+                    <Navigation
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-primary-text"
+                    />
+                    <span>
+                      ~{distLabel} from {distOrigin}
+                    </span>
+                  </p>
+                ) : null}
+              </header>
+
+              {description ? (
+                <section>
+                  <h3 className="type-card-title">About this room</h3>
+                  <p className="mt-2 max-w-[65ch] whitespace-pre-line break-words text-[15px] leading-7 text-muted-foreground">
+                    {description}
+                  </p>
+                </section>
+              ) : null}
+
+              <section aria-labelledby="room-details-heading">
+                <h3 className="type-card-title" id="room-details-heading">
+                  Room details
+                </h3>
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-4 rounded-inset bg-inset p-4">
+                  <DetailFact
+                    label="Rent"
+                    value={rentText ? `${rentText} per month` : 'Not specified'}
+                  />
+                  <DetailFact label="Deposit" value={depositText} />
+                  <DetailFact label="Furnishing" value={furnishingText} />
+                  <DetailFact label="Available from" value={availabilityText} />
+                  <DetailFact label="Room type" value={roomTypeLabel} />
+                  <DetailFact label="Available spots" value={spotsText} />
+                  <DetailFact label="Current flatmates" value={flatmatesText} />
+                  <DetailFact label="Gender allowed" value={genderText} />
+                </dl>
+              </section>
+
+              <section>
+                <h3 className="type-card-title">Amenities</h3>
+                {amenities.length > 0 ? (
+                  <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+                    {amenities.map((amenity, index) => (
+                      <li
+                        className="flex items-start gap-2 text-sm leading-[1.55] text-foreground"
+                        key={`${amenity}-${index}`}
+                      >
+                        <Check
+                          aria-hidden="true"
+                          className="mt-0.5 size-4 shrink-0 text-primary-text"
+                        />
+                        <span>{amenity}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-sm text-muted-foreground">No amenities listed.</p>
+                )}
+              </section>
+
+              {hasCoords ? (
+                <section aria-labelledby="location-heading">
+                  <div className="flex flex-wrap items-end justify-between gap-2">
+                    <h3 className="type-card-title" id="location-heading">
+                      Flat location
+                    </h3>
+                    {distLabel ? (
+                      <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                        <Navigation aria-hidden="true" className="size-3.5 shrink-0 text-primary-text" />
+                        <span>
+                          ~{distLabel} from {distOrigin}
+                        </span>
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="mt-3">
+                    <LeafletMap
+                      heightClass="h-64 sm:h-72"
+                      listings={[listing]}
+                      showExactPin
+                      workLocation={workLocation}
+                      zoom={16}
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-col gap-3 rounded-inset bg-inset p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+                    <p className="flex items-start gap-2 text-sm leading-6 text-foreground">
+                      <MapPin
+                        aria-hidden="true"
+                        className="mt-0.5 size-4 shrink-0 text-primary-text"
+                      />
+                      <span>{addressText}</span>
+                    </p>
+                    <a
+                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-control border border-line-strong bg-card px-4 text-sm font-semibold text-foreground transition-colors duration-150 hover:bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      href={exactMapsUrl}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <Navigation aria-hidden="true" className="size-4" />
+                      Get directions
+                    </a>
+                  </div>
+                </section>
+              ) : null}
             </div>
+
+            <aside className="min-w-0 space-y-5 lg:sticky lg:top-16 lg:self-start">
+              <div className="hidden rounded-inset bg-inset p-4 lg:block">
+                <p className="flex flex-wrap items-baseline gap-x-1.5">
+                  <span className="type-price text-2xl leading-8 text-foreground">
+                    {rentText || 'Rent not set'}
+                  </span>
+                  {rentText ? (
+                    <span className="text-sm text-muted-foreground">per month</span>
+                  ) : null}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Deposit:{' '}
+                  <span className="font-medium text-foreground">{depositText}</span>
+                </p>
+
+                <div className="my-4 border-t border-line" />
+
+                <dl className="space-y-2 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Available from</dt>
+                    <dd className="text-right font-medium text-foreground">
+                      {availabilityText}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Available spots</dt>
+                    <dd className="text-right font-medium text-foreground">{spotsText}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Current flatmates</dt>
+                    <dd className="text-right font-medium text-foreground">
+                      {flatmatesText}
+                    </dd>
+                  </div>
+                </dl>
+
+                <Button className="mt-4 w-full" disabled type="button" variant="outline">
+                  <MessageSquare aria-hidden="true" />
+                  Contact host (coming soon)
+                </Button>
+                <p className="mt-2 text-center text-xs leading-[1.5] text-muted-foreground">
+                  Direct messaging is not available yet.
+                </p>
+              </div>
+
+              <div className="border-t border-line pt-5">
+                <h3 className="text-sm font-semibold leading-5 text-foreground">Hosted by</h3>
+                {owner ? (
+                  <div className="mt-3 flex items-center gap-3">
+                    <InitialAvatar name={ownerName} photoUrl={ownerPhotoUrl} size="lg" />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="break-words font-display text-base font-semibold leading-6 text-foreground">
+                          {ownerName || 'Flatmate host'}
+                        </p>
+                        {isOwnerVerified ? <EmailVerifiedPill /> : null}
+                      </div>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        Listing owner on roomie
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Host information is unavailable.
+                  </p>
+                )}
+              </div>
+            </aside>
           </div>
         </div>
-      </div>
-    </div>
+
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line bg-card px-4 py-3 sm:px-6 lg:hidden">
+          <div className="min-w-0">
+            <p className="type-price text-xl leading-6 text-foreground">
+              {rentText || 'Rent not set'}
+            </p>
+            <p className="text-xs leading-[1.5] text-muted-foreground">
+              {rentText ? 'per month' : 'Monthly rent'}
+            </p>
+          </div>
+          <Button
+            className="shrink-0 px-3.5 text-sm"
+            disabled
+            type="button"
+            variant="outline"
+          >
+            <MessageSquare aria-hidden="true" />
+            Contact host (coming soon)
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
