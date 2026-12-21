@@ -211,7 +211,7 @@ export default function RoomieMatchesView({
       {viewState === 'loading' ? (
         <div aria-busy="true">
           <span className="sr-only">Loading your matches…</span>
-          <div className="grid items-start gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
             {[1, 2, 3, 4].map((n) => (
               <Surface key={n} className="animate-pulse p-5 sm:p-6">
                 <div className="flex items-start gap-3">
@@ -340,7 +340,7 @@ export default function RoomieMatchesView({
           </div>
 
           <div
-            className={`grid items-start gap-4 ${
+            className={`match-grid grid grid-cols-1 gap-4 ${
               matches.length > 1 ? 'xl:grid-cols-2' : ''
             }`}
           >

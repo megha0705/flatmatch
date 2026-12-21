@@ -147,8 +147,8 @@ export default function SeekerOverviewPage({
             </div>
           ) : overviewMatches.length > 0 ? (
             <div
-              className={`grid gap-4 sm:gap-6 ${
-                overviewMatches.length === 1 ? 'grid-cols-1' : 'xl:grid-cols-2'
+              className={`match-grid grid grid-cols-1 gap-4 sm:gap-6 ${
+                overviewMatches.length === 1 ? '' : 'xl:grid-cols-2'
               }`}
             >
               {overviewMatches.slice(0, 2).map((match) => (

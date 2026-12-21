@@ -246,6 +246,19 @@
   font-size: 0.6em;
 }
 
+.match-ring-empty > span:first-child::after {
+  content: '';
+}
+
+/* Match grids keep cards in a row balanced, then release them when one expands. */
+.match-grid {
+  align-items: stretch;
+}
+
+.match-grid:has([data-match-expanded='true']) {
+  align-items: flex-start;
+}
+
 .match-ring-compact {
   width: 58px;
   height: 58px;

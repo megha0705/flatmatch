@@ -75,16 +75,23 @@ export function InitialAvatar({ name = '', photoUrl = null, size = 'md' }) {
 }
 
 export function ScoreRing({ score, compact = false }) {
-  const clamped = Math.max(0, Math.min(Number(score) || 0, 100));
+  const numeric = Number(score);
+  const hasScore = score !== null && score !== undefined && Number.isFinite(numeric);
+  const display = hasScore ? Math.round(numeric) : null;
+  const clamped = hasScore ? Math.max(0, Math.min(numeric, 100)) : 0;
   return (
     <div
-      aria-label={`${clamped}% compatible`}
-      className={cn('match-ring', compact && 'match-ring-compact')}
+      aria-label={hasScore ? `${display}% compatible` : 'Compatibility score unavailable'}
+      className={cn('match-ring', compact && 'match-ring-compact', !hasScore && 'match-ring-empty')}
       role="img"
       style={{ '--score-angle': `${clamped * 3.6}deg` }}
     >
-      <span className="font-display font-bold tabular-nums text-foreground">{clamped}</span>
-      <span className="text-[10px] font-medium text-muted-foreground">match</span>
+      <span className="font-display font-bold tabular-nums text-foreground">
+        {hasScore ? display : '—'}
+      </span>
+      <span className="text-[10px] font-medium text-muted-foreground">
+        {hasScore ? 'match' : 'no score'}
+      </span>
     </div>
   );
 }
@@ -115,8 +122,12 @@ export function SectionHeading({ title, action }) {
   );
 }
 
-export function Surface({ children, className = '' }) {
-  return <Card className={cn('min-w-0', className)}>{children}</Card>;
+export function Surface({ children, className = '', ...props }) {
+  return (
+    <Card className={cn('min-w-0', className)} {...props}>
+      {children}
+    </Card>
+  );
 }
 
 export function StatBlock({ value, label, icon: Icon }) {
