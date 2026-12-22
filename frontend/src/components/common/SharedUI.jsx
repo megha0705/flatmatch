@@ -40,11 +40,13 @@ export function EmailVerifiedPill({ className = '' }) {
 export function InitialAvatar({ name = '', photoUrl = null, size = 'md' }) {
   const [imgError, setImgError] = useState(false);
   const sizeClass =
-    size === 'lg'
-      ? 'size-16 text-xl'
-      : size === 'sm'
-        ? 'size-9 text-sm'
-        : 'size-12 text-base';
+    size === 'xl'
+      ? 'size-20 text-2xl sm:size-24 sm:text-3xl'
+      : size === 'lg'
+        ? 'size-16 text-xl'
+        : size === 'sm'
+          ? 'size-9 text-sm'
+          : 'size-12 text-base';
   const initial = (name?.trim()?.[0] || 'U').toUpperCase();
 
   if (photoUrl && !imgError) {

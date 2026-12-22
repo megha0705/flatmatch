@@ -13,18 +13,23 @@ export default function HostOverviewPage({
   onViewRoom,
 }) {
   const openCount = myListings.filter((l) => l.status === 'ACTIVE').length;
+  const verificationLabel = profile
+    ? profile.emailVerified
+      ? 'Email verified'
+      : 'Email not verified'
+    : 'Set up profile';
 
   return (
-    <div className="space-y-9">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-primary">
+          <p className="mb-2 text-sm font-medium leading-5 text-primary-text">
             Your home, your way
           </p>
-          <h1 className="max-w-3xl break-words font-display text-3xl font-semibold leading-tight text-foreground sm:text-4xl">
+          <h1 className="type-page-title max-w-3xl break-words">
             Find the right person for your place.
           </h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
+          <p className="mt-2.5 max-w-[62ch] text-base leading-[1.625] text-muted-foreground">
             Publish your room details, share house expectations, and keep every listing up to date.
           </p>
         </div>
@@ -43,11 +48,7 @@ export default function HostOverviewPage({
         <StatBlock icon={Home} label="Open rooms" value={String(openCount)} />
         <StatBlock icon={FileText} label="Total listings" value={String(myListings.length)} />
         <div className="col-span-2 sm:col-span-1">
-          <StatBlock
-            icon={ShieldCheck}
-            label="Account status"
-            value={profile?.emailVerified ? 'Email verified' : 'Setup needed'}
-          />
+          <StatBlock icon={ShieldCheck} label="Account status" value={verificationLabel} />
         </div>
       </div>
 
@@ -56,7 +57,7 @@ export default function HostOverviewPage({
           title="Your rooms"
           action={
             <Button
-              className="px-0 text-sm"
+              className="min-h-[44px] px-0 text-sm"
               onClick={() => onNavigate('listings')}
               variant="link"
             >
@@ -97,7 +98,7 @@ export default function HostOverviewPage({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <ListingStatusBadge status={listing.status} />
                       <span className="truncate text-xs text-muted-foreground">
                         {listing.locality}, {capitalizeWords(listing.city)}
@@ -106,7 +107,7 @@ export default function HostOverviewPage({
                     <p className="mt-1.5 truncate text-sm font-semibold text-foreground">
                       {listing.title}
                     </p>
-                    <p className="mt-1 text-sm font-bold text-primary">
+                    <p className="mt-1 text-sm font-bold text-primary-text">
                       {formatIndianPrice(listing.rentPerPerson)} / month
                     </p>
                   </div>
@@ -116,18 +117,20 @@ export default function HostOverviewPage({
           </div>
         ) : (
           <Surface className="p-6 text-sm text-muted-foreground">
-            You haven&apos;t added a room yet. Click &ldquo;Create a listing&rdquo; above to get started.
+            You haven&apos;t added a room yet. Click &ldquo;Create a listing&rdquo; above to get
+            started.
           </Surface>
         )}
       </section>
 
       <section>
-        <SectionHeading title="Room requests &amp; messages" />
+        <SectionHeading title="Room requests & messages" />
         <Surface className="flex items-center justify-between gap-4 p-5 opacity-80">
           <div>
             <p className="text-sm font-semibold text-foreground">Coming soon</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Incoming flatmate requests and direct chat will appear here once enabled on the server.
+              Incoming flatmate requests and direct chat will appear here once enabled on the
+              server.
             </p>
           </div>
           <Badge variant="outline">Coming soon</Badge>

@@ -38,6 +38,7 @@ import OnboardingPage from '../pages/OnboardingPage';
 import ProfilePage from '../pages/ProfilePage';
 import RoomDetailsPage from '../pages/RoomDetailsPage';
 import SeekerOverviewPage from '../pages/SeekerOverviewPage';
+import { DEFAULT_RADIUS_KM } from '../utils/geo';
 
 function getInitialValidSession() {
   const token = getToken();
@@ -75,6 +76,7 @@ export default function AppLayout() {
 
   const [overviewMatches, setOverviewMatches] = useState([]);
   const [overviewMatchesLoading, setOverviewMatchesLoading] = useState(false);
+  const [overviewMatchesError, setOverviewMatchesError] = useState('');
   const [matchesCount, setMatchesCount] = useState(null);
   const [matchesRefreshKey, setMatchesRefreshKey] = useState(0);
 
@@ -90,6 +92,35 @@ export default function AppLayout() {
 
   const isAuthenticated = Boolean(user && getToken() && !isTokenExpired(getToken()));
   const effectiveMode = preferences?.lookingFor || locationSetup?.lookingFor || null;
+
+  const overviewListingsCriteria = useMemo(() => {
+    const criteria = {};
+    if (!isAuthenticated || effectiveMode !== 'NEED_ROOM') return criteria;
+
+    if (preferences?.budgetMin != null && Number.isFinite(Number(preferences.budgetMin))) {
+      criteria.minRent = Number(preferences.budgetMin);
+    }
+    if (preferences?.budgetMax != null && Number.isFinite(Number(preferences.budgetMax))) {
+      criteria.maxRent = Number(preferences.budgetMax);
+    }
+
+    const lat = Number(locationSetup?.latitude);
+    const lng = Number(locationSetup?.longitude);
+    if (locationSetup?.locationConfigured && Number.isFinite(lat) && Number.isFinite(lng)) {
+      const radius = Number(locationSetup?.radiusKm);
+      criteria.lat = lat;
+      criteria.lng = lng;
+      criteria.radiusKm =
+        Number.isFinite(radius) && radius > 0 ? radius : DEFAULT_RADIUS_KM;
+      criteria.useMyLocation = true;
+    } else {
+      const city = locationSetup?.city || profile?.city;
+      if (city && String(city).trim()) criteria.city = String(city).trim();
+      criteria.useMyLocation = false;
+    }
+
+    return criteria;
+  }, [isAuthenticated, effectiveMode, preferences, locationSetup, profile]);
 
   const portalMode = useMemo(() => {
     if (!isAuthenticated) return 'guest';
@@ -114,7 +145,11 @@ export default function AppLayout() {
     setPreferences(null);
     setLocationSetup(null);
     setMyListings([]);
+    setOverviewListings([]);
+    setOverviewListingsError('');
     setOverviewMatches([]);
+    setOverviewMatchesError('');
+    setOverviewMatchesLoading(false);
     setMatchesCount(null);
     setEditingListing(null);
     setDetailStack([]);
@@ -234,14 +269,14 @@ export default function AppLayout() {
     setOverviewListingsLoading(true);
     setOverviewListingsError('');
     try {
-      const res = await searchListings({}, 0, 3, 'newest', 'desc');
+      const res = await searchListings(overviewListingsCriteria, 0, 3, 'newest', 'desc');
       setOverviewListings(Array.isArray(res.content) ? res.content : []);
     } catch (err) {
       setOverviewListingsError(err?.message || 'Could not load rooms.');
     } finally {
       setOverviewListingsLoading(false);
     }
-  }, []);
+  }, [overviewListingsCriteria]);
 
   const loadMyListings = useCallback(async () => {
     const token = getToken();
@@ -262,50 +297,48 @@ export default function AppLayout() {
   }, []);
 
   const loadOverviewMatches = useCallback(async () => {
-    if (!isAuthenticated || !profile || effectiveMode !== 'NEED_ROOM') {
+    if (!isAuthenticated || !profile || !preferences || effectiveMode !== 'NEED_ROOM') {
       setOverviewMatches([]);
+      setOverviewMatchesError('');
+      setOverviewMatchesLoading(false);
       return;
     }
     setOverviewMatchesLoading(true);
+    setOverviewMatchesError('');
     try {
       const pageData = await getMatches(0, 2);
       setOverviewMatches(Array.isArray(pageData.content) ? pageData.content : []);
       if (typeof pageData.totalElements === 'number') {
         setMatchesCount(pageData.totalElements);
       }
-    } catch {
+    } catch (err) {
       setOverviewMatches([]);
+      setOverviewMatchesError(
+        err?.message || 'Could not load recommended flatmates right now.'
+      );
     } finally {
       setOverviewMatchesLoading(false);
     }
-  }, [isAuthenticated, profile, effectiveMode]);
+  }, [isAuthenticated, profile, preferences, effectiveMode]);
 
   useEffect(() => {
     checkBackendHealth().then(setBackendOnline);
+  }, []);
+
+  useEffect(() => {
     loadOverviewListings();
+  }, [loadOverviewListings]);
+
+  useEffect(() => {
     if (isAuthenticated) {
       loadUserContext();
       loadMyListings();
     }
-  }, [isAuthenticated, loadOverviewListings, loadUserContext, loadMyListings]);
+  }, [isAuthenticated, loadUserContext, loadMyListings]);
 
   useEffect(() => {
     loadOverviewMatches();
   }, [loadOverviewMatches, matchesRefreshKey]);
-
-  useEffect(() => {
-    if (isAuthenticated && locationSetup?.locationConfigured) {
-      loadOverviewListings();
-    }
-  }, [
-    isAuthenticated,
-    locationSetup?.locationConfigured,
-    locationSetup?.latitude,
-    locationSetup?.longitude,
-    locationSetup?.radiusKm,
-    locationSetup?.lookingFor,
-    loadOverviewListings,
-  ]);
 
   const openAuth = (mode = 'login') => {
     setAuthMode(mode);
@@ -570,9 +603,11 @@ export default function AppLayout() {
           isAuthenticated={isAuthenticated}
           userEmail={user?.email || ''}
           profile={profile}
+          preferences={preferences}
           mode={effectiveMode}
           locationSetup={locationSetup}
           loading={profileLoading}
+          onNavigate={navigate}
           onProfileUpdated={(updated) => {
             setProfile(updated);
             setMatchesRefreshKey((k) => k + 1);
@@ -636,17 +671,21 @@ export default function AppLayout() {
         isAuthenticated={isAuthenticated}
         profile={profile}
         preferences={preferences}
+        locationSetup={locationSetup}
         workLocation={workLocation}
         overviewListings={overviewListings}
         listingsLoading={overviewListingsLoading}
         listingsError={overviewListingsError}
         overviewMatches={overviewMatches}
         matchesLoading={overviewMatchesLoading}
+        matchesError={overviewMatchesError}
+        matchesCount={matchesCount}
         onNavigate={navigate}
         onOpenAuth={openAuth}
         onViewRoom={openRoomDetails}
         onOpenMatch={openMatchDetails}
         onRetryListings={loadOverviewListings}
+        onRetryMatches={loadOverviewMatches}
       />
     );
   })();

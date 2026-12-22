@@ -5,11 +5,13 @@ import {
   Camera,
   Check,
   FileText,
+  Home,
   Lock,
   LogIn,
   LogOut,
   Mail,
   MapPin,
+  Navigation,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -22,7 +24,19 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 import LocationRadiusPicker from '../components/common/LocationRadiusPicker';
-import { capitalizeWords, formatOccupation, GENDER_LABELS } from '../utils/formatters';
+import {
+  capitalizeWords,
+  formatBudgetRange,
+  formatDate,
+  formatOccupation,
+  GENDER_LABELS,
+} from '../utils/formatters';
+import {
+  CLEANLINESS_SCALE,
+  ELIGIBLE_DEAL_BREAKERS,
+  NOISE_LEVEL_SCALE,
+  formatPreferenceLabel,
+} from '../utils/preferencesConstants';
 import { DEFAULT_CITY, DEFAULT_RADIUS_KM, RADIUS_PRESETS_KM, getCityCoords } from '../utils/geo';
 import {
   ChoiceGroup,
@@ -46,13 +60,30 @@ const OCCUPATION_OPTIONS = [
   { value: 'OTHER', label: 'Other' },
 ];
 
+function scaleShortLabel(scale, value) {
+  const label = scale?.labels?.[value];
+  return label ? label.split('(')[0].trim() : '';
+}
+
+function verificationMessage(profile, userEmail) {
+  if (profile?.emailVerified) {
+    return 'Email ownership is confirmed for this account. The Email verified badge only reflects email ownership.';
+  }
+  if (profile) {
+    return `Email not verified yet for ${userEmail || 'this account'}. The Email verified badge appears only after email ownership is confirmed.`;
+  }
+  return 'No profile saved yet. Email verification status appears here once your account and profile are set up.';
+}
+
 export default function RoomieProfileView({
   isAuthenticated,
   userEmail,
   profile,
+  preferences = null,
   mode = null,
   locationSetup,
   loading,
+  onNavigate,
   onProfileUpdated,
   onLocationUpdated,
   onOpenAuth,
@@ -146,9 +177,9 @@ export default function RoomieProfileView({
         <PageHeading
           eyebrow="Your roomie profile"
           title="A good first impression."
-          description="Sign in to create your profile, verify email ownership, and share your workplace or campus."
+          description="Sign in to create your profile, confirm email ownership, and share your workplace or campus."
         />
-        <Surface className="mx-auto max-w-xl p-8 text-center space-y-4">
+        <Surface className="mx-auto max-w-xl space-y-4 p-8 text-center">
           <div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary">
             <Lock aria-hidden="true" />
           </div>
@@ -172,9 +203,9 @@ export default function RoomieProfileView({
           title="A good first impression."
           description="Loading your profile details..."
         />
-        <Surface className="p-8 animate-pulse space-y-4">
+        <Surface className="animate-pulse space-y-4 p-8">
           <div className="flex items-center gap-4">
-            <div className="size-16 rounded-full bg-muted" />
+            <div className="size-20 rounded-full bg-muted sm:size-24" />
             <div className="space-y-2">
               <div className="h-5 w-44 rounded bg-muted" />
               <div className="h-4 w-56 rounded bg-muted" />
@@ -323,55 +354,172 @@ export default function RoomieProfileView({
   };
 
   const displayName = profile?.name || userEmail?.split('@')[0] || 'Your profile';
+  const isSearchMode = locationMode === 'NEED_ROOM';
+  const isHostMode = locationMode === 'HAVE_ROOM';
+  const savedAreaCity = capitalizeWords(locationSetup?.city || DEFAULT_CITY);
+  const savedRadiusKm = Number(locationSetup?.radiusKm) || DEFAULT_RADIUS_KM;
+  const areaConfigured = Boolean(locationSetup?.locationConfigured);
+  const workPinned = workLat !== '' && workLng !== '';
+
+  const searchLocationValue = !locationMode
+    ? 'Not set yet'
+    : areaConfigured
+      ? isSearchMode
+        ? `Within ${savedRadiusKm} km of ${savedAreaCity}`
+        : `Flat in ${savedAreaCity}`
+      : 'Not saved yet';
+  const searchLocationHint = !locationMode
+    ? 'Choose your role in Lifestyle & budget to set this.'
+    : isSearchMode
+      ? 'Where you want to live and how far you will search.'
+      : 'The area where your flat is located.';
+
+  const commuteAnchorValue = profile?.workLabel
+    ? profile.workLabel
+    : profile?.workLat != null && profile?.workLng != null
+      ? 'Pinned on map'
+      : 'Not pinned yet';
+  const commuteAnchorHint = 'Workplace or campus used for distance estimates only.';
+
+  const dealBreakerLabels = (preferences?.dealBreakers || [])
+    .map((key) => ELIGIBLE_DEAL_BREAKERS.find((item) => item.key === key)?.label || key)
+    .filter(Boolean);
+
+  const hasSavedBudget =
+    preferences?.budgetMin != null && preferences?.budgetMax != null;
+
+  const lifestyleHighlights = preferences
+    ? [
+        {
+          label: 'Looking for',
+          value: formatPreferenceLabel('lookingFor', preferences.lookingFor) || 'Not set',
+        },
+        {
+          label: 'Monthly budget',
+          value: hasSavedBudget
+            ? formatBudgetRange(preferences.budgetMin, preferences.budgetMax)
+            : 'Not set',
+        },
+        {
+          label: 'Move-in date',
+          value: preferences.moveInDate ? formatDate(preferences.moveInDate) : 'Flexible',
+        },
+        {
+          label: 'Sleep schedule',
+          value: formatPreferenceLabel('sleepSchedule', preferences.sleepSchedule) || 'Not set',
+        },
+        {
+          label: 'Work mode',
+          value: formatPreferenceLabel('workMode', preferences.workMode) || 'Not set',
+        },
+        {
+          label: 'Cleanliness',
+          value: `${preferences.cleanliness ?? '—'}/5${
+            preferences.cleanliness != null
+              ? ` (${scaleShortLabel(CLEANLINESS_SCALE, preferences.cleanliness)})`
+              : ''
+          }`,
+        },
+        {
+          label: 'Noise tolerance',
+          value: `${preferences.noiseLevel ?? '—'}/5${
+            preferences.noiseLevel != null
+              ? ` (${scaleShortLabel(NOISE_LEVEL_SCALE, preferences.noiseLevel)})`
+              : ''
+          }`,
+        },
+        {
+          label: 'Food at home',
+          value: formatPreferenceLabel('diet', preferences.diet) || 'Not set',
+        },
+        {
+          label: 'Smoking',
+          value: formatPreferenceLabel('smoking', preferences.smoking) || 'Not set',
+        },
+        {
+          label: 'Drinking',
+          value: formatPreferenceLabel('drinking', preferences.drinking) || 'Not set',
+        },
+        {
+          label: 'Guests at home',
+          value: formatPreferenceLabel('guests', preferences.guests) || 'Not set',
+        },
+        {
+          label: 'Flatmate preference',
+          value:
+            formatPreferenceLabel('genderPreference', preferences.genderPreference) ||
+            'Any gender',
+        },
+        {
+          label: 'Must-haves',
+          value: dealBreakerLabels.length > 0 ? dealBreakerLabels.join(', ') : 'None selected',
+        },
+      ]
+    : [];
+
+  const locationTitle = isHostMode
+    ? 'Your flat location'
+    : isSearchMode
+      ? 'Search location'
+      : 'Location settings';
+  const locationDescription = isHostMode
+    ? areaConfigured
+      ? `Your flat is listed in ${savedAreaCity}.`
+      : 'Pin where your flat is located so renters can judge the commute.'
+    : isSearchMode
+      ? areaConfigured
+        ? `Rooms are recommended within ${savedRadiusKm} km of ${savedAreaCity}.`
+        : 'Pin your search center and choose a 2, 5 or 10 km radius.'
+      : 'Choose whether you are looking for a room or hosting one in Lifestyle & budget to set your location.';
 
   return (
     <div>
       <PageHeading
         eyebrow="Your roomie profile"
-        title={needsSetup ? 'Set up your profile first.' : 'A good first impression.'}
+        title={needsSetup ? 'Set up your profile' : 'Your roomie profile'}
         description="A little about you helps the right people find you."
       />
 
       {needsSetup ? (
-        <div className="mb-5 flex items-start gap-3 rounded-lg border border-primary/25 bg-primary/10 px-4 py-3 text-sm text-foreground">
-          <UserRound className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+        <div className="mb-5 flex items-start gap-3 rounded-lg border border-primary/25 bg-primary-tint px-4 py-3 text-sm text-foreground">
+          <UserRound className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
           <span>
-            Complete your basic details below so you can publish listings and see compatible flatmate matches.
+            Complete your basic details below so you can publish listings and see compatible
+            flatmate matches.
           </span>
         </div>
       ) : null}
 
-      <Surface className="p-5 sm:p-8">
-        <div className="grid gap-5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
-          <InitialAvatar name={displayName} photoUrl={photoPreview} size="lg" />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="break-words font-display text-2xl font-semibold text-foreground">
-                {displayName}
-              </h2>
-              {profile?.emailVerified ? (
-                <EmailVerifiedPill />
-              ) : profile ? (
-                <Badge variant="outline">Email not verified</Badge>
+      <Surface className="p-5 sm:p-6">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center">
+            <InitialAvatar name={displayName} photoUrl={photoPreview} size="xl" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="break-words font-display text-2xl font-semibold leading-8 text-foreground">
+                  {displayName}
+                </h2>
+                {profile?.emailVerified ? (
+                  <EmailVerifiedPill />
+                ) : profile ? (
+                  <Badge variant="outline">Email not verified</Badge>
+                ) : (
+                  <Badge variant="outline">Profile setup needed</Badge>
+                )}
+              </div>
+              {profile ? (
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                  <span>{profile.age} years old</span>
+                  <span>{GENDER_LABELS[profile.gender] || profile.gender}</span>
+                  <span>{formatOccupation(profile.occupation)}</span>
+                  <span>{capitalizeWords(profile.city)}</span>
+                </div>
               ) : (
-                <Badge variant="outline">Profile setup needed</Badge>
+                <p className="mt-2 break-words text-sm text-muted-foreground">
+                  Signed in as {userEmail}. Fill out your profile below.
+                </p>
               )}
             </div>
-            {profile ? (
-              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                <span>{profile.age} years old</span>
-                <span aria-hidden="true">·</span>
-                <span>{GENDER_LABELS[profile.gender] || profile.gender}</span>
-                <span aria-hidden="true">·</span>
-                <span>{formatOccupation(profile.occupation)}</span>
-                <span aria-hidden="true">·</span>
-                <span>{capitalizeWords(profile.city)}</span>
-              </p>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">
-                Signed in as {userEmail}. Fill out your profile below.
-              </p>
-            )}
           </div>
           {profile ? (
             <Button
@@ -389,7 +537,7 @@ export default function RoomieProfileView({
         </div>
 
         {editing ? (
-          <form className="mt-7 grid gap-6 border-t border-border pt-6" onSubmit={handleSave}>
+          <form className="mt-6 grid gap-6 border-t border-border pt-6" onSubmit={handleSave}>
             {error ? (
               <div
                 role="alert"
@@ -400,15 +548,13 @@ export default function RoomieProfileView({
               </div>
             ) : null}
 
-            <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-muted/40 p-4">
+            <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-inset p-4">
               <InitialAvatar name={name || displayName} photoUrl={photoPreview} size="lg" />
               <div className="min-w-0 flex-1 space-y-2">
                 <p className="text-sm font-semibold text-foreground">Profile photo</p>
-                <p className="text-xs text-muted-foreground">
-                  JPG, PNG, or WebP up to 5 MB.
-                </p>
+                <p className="text-xs text-muted-foreground">JPG, PNG, or WebP up to 5 MB.</p>
                 <div className="flex flex-wrap gap-2">
-                  <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 text-xs font-medium hover:bg-accent">
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 text-xs font-medium hover:bg-accent">
                     <Camera className="size-3.5" aria-hidden="true" />
                     {photoBusy ? 'Uploading...' : photoPreview ? 'Change photo' : 'Upload photo'}
                     <input
@@ -426,7 +572,7 @@ export default function RoomieProfileView({
                       variant="ghost"
                       disabled={photoBusy}
                       onClick={handleDeletePhoto}
-                      className="min-h-[40px] rounded-lg text-destructive hover:text-destructive"
+                      className="min-h-[44px] rounded-lg text-destructive hover:text-destructive"
                     >
                       <Trash2 aria-hidden="true" /> Remove
                     </Button>
@@ -465,7 +611,7 @@ export default function RoomieProfileView({
               </label>
 
               <label className="grid gap-2 text-sm font-medium" htmlFor="profile-city">
-                City *
+                Profile city *
                 <Input
                   id="profile-city"
                   maxLength={80}
@@ -490,6 +636,11 @@ export default function RoomieProfileView({
               </label>
             </div>
 
+            <p className="-mt-2 text-xs leading-5 text-muted-foreground">
+              Your profile city is shown on your profile. Search area and commute anchor are managed
+              separately below.
+            </p>
+
             <ChoiceGroup
               label="Gender *"
               value={gender}
@@ -504,14 +655,14 @@ export default function RoomieProfileView({
               onChange={setOccupation}
             />
 
-            <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4">
+            <div className="space-y-3 rounded-lg border border-border bg-inset p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold text-foreground">
-                    Workplace or campus area (optional)
+                    Commute anchor (optional)
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Pin your approximate commute anchor to see distances on rooms.
+                    Pin your approximate workplace or campus to see distances on rooms.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -524,7 +675,7 @@ export default function RoomieProfileView({
                         setWorkLat('');
                         setWorkLng('');
                       }}
-                      className="min-h-[36px] text-xs text-destructive"
+                      className="min-h-[44px] text-xs text-destructive"
                     >
                       Clear pin
                     </Button>
@@ -541,7 +692,7 @@ export default function RoomieProfileView({
                       }
                       setShowWorkMap((v) => !v);
                     }}
-                    className="min-h-[36px] rounded-lg text-xs"
+                    className="min-h-[44px] rounded-lg text-xs"
                   >
                     <MapPin aria-hidden="true" />
                     {showWorkMap ? 'Hide location search' : 'Search or pin location'}
@@ -549,7 +700,10 @@ export default function RoomieProfileView({
                 </div>
               </div>
 
-              <label className="grid gap-1.5 text-xs font-medium text-muted-foreground" htmlFor="profile-work-label">
+              <label
+                className="grid gap-1.5 text-xs font-medium text-muted-foreground"
+                htmlFor="profile-work-label"
+              >
                 Area label
                 <Input
                   id="profile-work-label"
@@ -557,7 +711,7 @@ export default function RoomieProfileView({
                   value={workLabel}
                   onChange={(e) => setWorkLabel(e.target.value)}
                   placeholder="e.g. Indiranagar, Whitefield, BKC"
-                  className="h-10 rounded-lg text-sm text-foreground"
+                  className="h-11 rounded-lg text-sm text-foreground"
                 />
               </label>
 
@@ -588,7 +742,7 @@ export default function RoomieProfileView({
 
             <label className="grid gap-2 text-sm font-medium" htmlFor="profile-bio">
               <div className="flex items-center justify-between">
-                <span>About you (optional)</span>
+                <span>About me (optional)</span>
                 <span className="text-xs font-normal text-muted-foreground">
                   {bio.length}/1000
                 </span>
@@ -631,58 +785,96 @@ export default function RoomieProfileView({
           </form>
         ) : profile ? (
           <>
-            <div className="mt-7 grid gap-4 border-t border-border pt-6 sm:grid-cols-3">
-              <ProfileFact
-                icon={FileText}
-                label="Work / study"
-                value={
-                  profile.organization
-                    ? `${formatOccupation(profile.occupation)} at ${profile.organization}`
-                    : formatOccupation(profile.occupation)
-                }
-              />
+            <div className="mt-6 grid gap-4 border-t border-border pt-6 sm:grid-cols-3">
               <ProfileFact
                 icon={MapPin}
-                label="City"
+                label="Profile city"
                 value={capitalizeWords(profile.city)}
+                hint="The city shown on your profile."
+              />
+              <ProfileFact
+                icon={isHostMode ? Home : Navigation}
+                label={isHostMode ? 'Flat location' : 'Search location'}
+                value={searchLocationValue}
+                hint={searchLocationHint}
               />
               <ProfileFact
                 icon={Building}
                 label="Commute anchor"
-                value={profile.workLabel || 'Not pinned yet'}
+                value={commuteAnchorValue}
+                hint={commuteAnchorHint}
               />
             </div>
 
-            {profile.bio ? (
-              <div className="mt-7 border-t border-border pt-6">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="mt-6 border-t border-border pt-6">
+              <div className="flex items-center gap-2">
+                <FileText className="size-4 text-primary-text" aria-hidden="true" />
+                <h3 className="font-display text-lg font-semibold leading-6 text-foreground">
                   About me
                 </h3>
-                <p className="mt-2 whitespace-pre-line text-sm leading-6 text-foreground">
+              </div>
+              {profile.bio ? (
+                <p className="mt-2 max-w-[65ch] whitespace-pre-line text-[15px] leading-6 text-foreground">
                   {profile.bio}
                 </p>
-              </div>
-            ) : null}
+              ) : (
+                <p className="mt-2 max-w-[65ch] text-sm leading-6 text-muted-foreground">
+                  No intro added yet. Share a little about your routine, hobbies or the kind of
+                  home you enjoy so flatmates can get to know you.
+                </p>
+              )}
+            </div>
           </>
         ) : null}
       </Surface>
 
-      <Surface className="mt-6 p-5 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <Surface className="mt-6 p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-xl font-semibold text-foreground">
-              {locationMode === 'HAVE_ROOM'
-                ? 'Pin your flat'
-                : locationMode === 'NEED_ROOM'
-                  ? 'Location & Search Radius'
-                  : 'Location'}
+            <h2 className="font-display text-xl font-semibold leading-7 text-foreground">
+              Lifestyle highlights
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {locationMode === 'HAVE_ROOM'
-                ? `Hosting in ${capitalizeWords(locationSetup?.city || DEFAULT_CITY)}.`
-                : locationMode === 'NEED_ROOM'
-                  ? `Searching within ${locationSetup?.radiusKm || DEFAULT_RADIUS_KM} km of ${capitalizeWords(locationSetup?.city || DEFAULT_CITY)}.`
-                  : 'Choose whether you are looking for a room or hosting one in Lifestyle & budget to set your location.'}
+              A quick look at the habits and budget you have saved.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onNavigate?.('lifestyle')}
+            className="min-h-[44px] rounded-lg"
+          >
+            {preferences ? 'Edit preferences' : 'Set lifestyle & budget'}
+          </Button>
+        </div>
+
+        {preferences ? (
+          <dl className="mt-5 grid gap-x-6 gap-y-4 border-t border-border pt-5 sm:grid-cols-2 lg:grid-cols-3">
+            {lifestyleHighlights.map((item) => (
+              <div key={item.label} className="min-w-0">
+                <dt className="text-xs font-medium text-muted-foreground">{item.label}</dt>
+                <dd className="mt-1 break-words text-sm font-semibold leading-5 text-foreground">
+                  {item.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <div className="mt-5 rounded-inset bg-inset p-4 text-sm leading-6 text-muted-foreground">
+            No lifestyle preferences saved yet. Add your budget, routine and habits so matching
+            reflects how you live.
+          </div>
+        )}
+      </Surface>
+
+      <Surface className="mt-6 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-semibold leading-7 text-foreground">
+              {locationTitle}
+            </h2>
+            <p className="mt-1 max-w-[65ch] text-sm text-muted-foreground">
+              {locationDescription}
             </p>
           </div>
           {locationMode ? (
@@ -701,8 +893,37 @@ export default function RoomieProfileView({
           ) : null}
         </div>
 
+        {locationMode && !editingLocation ? (
+          <div className="mt-5 grid gap-3 rounded-inset bg-inset p-4 sm:grid-cols-2">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">
+                {isSearchMode ? 'Search center' : 'Flat area'}
+              </p>
+              <p className="mt-1 text-sm font-semibold text-foreground">
+                {areaConfigured ? savedAreaCity : 'Not saved yet'}
+              </p>
+            </div>
+            {isSearchMode ? (
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Search radius</p>
+                <p className="mt-1 text-sm font-semibold text-foreground">{savedRadiusKm} km</p>
+              </div>
+            ) : (
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Profile city</p>
+                <p className="mt-1 text-sm font-semibold text-foreground">
+                  {profile?.city ? capitalizeWords(profile.city) : 'Not set'}
+                </p>
+              </div>
+            )}
+          </div>
+        ) : null}
+
         {editingLocation && locationMode ? (
-          <form onSubmit={handleSaveLocationSettings} className="mt-6 space-y-5 border-t border-border pt-6">
+          <form
+            onSubmit={handleSaveLocationSettings}
+            className="mt-6 space-y-5 border-t border-border pt-6"
+          >
             {locError ? (
               <div
                 role="alert"
@@ -756,13 +977,13 @@ export default function RoomieProfileView({
       </Surface>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-        <div>
+        <div className="min-w-0">
           <p className="flex items-center gap-2 font-semibold text-foreground">
-            <Mail className="size-4 text-primary" aria-hidden="true" />
-            {userEmail}
+            <Mail className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
+            <span className="break-all">{userEmail}</span>
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Email ownership verified during sign-up.
+          <p className="mt-1 max-w-[65ch] text-sm leading-5 text-muted-foreground">
+            {verificationMessage(profile, userEmail)}
           </p>
         </div>
         <Button
@@ -785,14 +1006,15 @@ export default function RoomieProfileView({
   );
 }
 
-function ProfileFact({ icon: Icon, label, value }) {
+function ProfileFact({ icon: Icon, label, value, hint }) {
   return (
     <div className="min-w-0 border-l-2 border-border pl-4">
-      <p className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground">
-        <Icon aria-hidden="true" className="size-4 text-primary" />
+      <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+        <Icon aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
         {label}
       </p>
-      <p className="mt-2 break-words text-sm font-semibold text-foreground">{value}</p>
+      <p className="mt-1.5 break-words text-sm font-semibold text-foreground">{value}</p>
+      {hint ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }
