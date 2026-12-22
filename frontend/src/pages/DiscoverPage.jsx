@@ -10,15 +10,18 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { searchListings } from '../api/listings';
+import { searchListingsNatural } from '../api/naturalSearch';
 import { saveLocationSetup } from '../api/location';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Select } from '../components/ui/select';
 import LeafletMap from '../components/common/LeafletMap';
 import LocationRadiusPicker from '../components/common/LocationRadiusPicker';
+import NaturalLanguageSearchBar from '../components/listings/NaturalLanguageSearchBar';
 import {
   CITY_COORDS,
   DEFAULT_CITY,
@@ -29,11 +32,14 @@ import {
 } from '../utils/geo';
 import { ListingCard, PageHeading, Surface } from '../components/common/SharedUI';
 import {
+  GENDER_LABELS,
   formatCity,
   formatDate,
   formatFurnishing,
   formatGenderAllowed,
   formatIndianPrice,
+  formatOccupation,
+  formatPreferenceLabel,
   formatRoomType,
 } from '../utils/formatters';
 import { cn } from '../utils/cn';
@@ -192,6 +198,14 @@ export default function RoomieDiscoverView({
   const [furnishing, setFurnishing] = useState('ALL');
   const [genderAllowed, setGenderAllowed] = useState('ALL');
   const [availableBy, setAvailableBy] = useState('');
+  const [hostFilters, setHostFilters] = useState({});
+  const [searchMode, setSearchMode] = useState('manual');
+  const [nlQuery, setNlQuery] = useState('');
+  const [nlLoading, setNlLoading] = useState(false);
+  const [nlError, setNlError] = useState('');
+  const [nlNotice, setNlNotice] = useState('');
+  const [nlIgnoredPrefs, setNlIgnoredPrefs] = useState([]);
+  const [nlLastQuery, setNlLastQuery] = useState('');
   const [sortOption, setSortOption] = useState('newest_desc');
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [mapView, setMapView] = useState(false);
@@ -205,6 +219,7 @@ export default function RoomieDiscoverView({
   const [reloadTick, setReloadTick] = useState(0);
 
   const resultsRef = useRef(null);
+  const skipNextFetchRef = useRef(false);
 
   const usingRadius =
     isSeeker &&
@@ -257,6 +272,10 @@ export default function RoomieDiscoverView({
   }, [sortOption, usingRadius]);
 
   useEffect(() => {
+    if (skipNextFetchRef.current) {
+      skipNextFetchRef.current = false;
+      return undefined;
+    }
     let active = true;
     const load = async () => {
       if (minRent !== '' && maxRent !== '' && Number(minRent) > Number(maxRent)) {
@@ -279,6 +298,7 @@ export default function RoomieDiscoverView({
           furnishing,
           genderAllowed,
           availableBy: availableBy || undefined,
+          ...hostFilters,
         };
 
         if (usingRadius) {
@@ -331,6 +351,7 @@ export default function RoomieDiscoverView({
     furnishing,
     genderAllowed,
     availableBy,
+    hostFilters,
     activeSort,
     page,
     reloadTick,
@@ -457,7 +478,96 @@ export default function RoomieDiscoverView({
     setFurnishing('ALL');
     setGenderAllowed('ALL');
     setAvailableBy('');
+    setHostFilters({});
+    setNlError('');
+    setNlNotice('');
+    setNlIgnoredPrefs([]);
+    setNlLastQuery('');
     setSortOption('newest_desc');
+    setPage(0);
+  };
+
+  const handleNaturalSearch = async (rawQuery) => {
+    const queryText = String(rawQuery || '').trim();
+    if (queryText.length < 3) {
+      setNlError('Please type at least 3 characters describing your ideal room or flatmate.');
+      return;
+    }
+
+    setNlLoading(true);
+    setNlError('');
+    setNlNotice('');
+    setNlIgnoredPrefs([]);
+    setError('');
+
+    try {
+      const response = await searchListingsNatural(queryText, {
+        page: 0,
+        size: PAGE_SIZE,
+        sort: activeSort.sort === 'distance' ? 'newest' : activeSort.sort,
+        direction: activeSort.sort === 'distance' ? 'desc' : activeSort.direction,
+      });
+
+      const extracted = response?.extractedFilters || {};
+      const nextHostFilters = {};
+      if (extracted.diet) nextHostFilters.diet = extracted.diet;
+      if (extracted.smoking) nextHostFilters.smoking = extracted.smoking;
+      if (extracted.drinking) nextHostFilters.drinking = extracted.drinking;
+      if (extracted.sleepSchedule) nextHostFilters.sleepSchedule = extracted.sleepSchedule;
+      if (extracted.minCleanliness != null) nextHostFilters.minCleanliness = extracted.minCleanliness;
+      if (extracted.maxNoiseLevel != null) nextHostFilters.maxNoiseLevel = extracted.maxNoiseLevel;
+      if (extracted.guests) nextHostFilters.guests = extracted.guests;
+      if (extracted.workMode) nextHostFilters.workMode = extracted.workMode;
+      if (extracted.occupation) nextHostFilters.occupation = extracted.occupation;
+      if (extracted.hostGender) nextHostFilters.hostGender = extracted.hostGender;
+
+      // Avoid a duplicate GET /api/listings call when we already have fresh results from the AI endpoint
+      if (response?.results) {
+        skipNextFetchRef.current = true;
+      }
+
+      setHasEditedArea(true);
+      setScope('city');
+      setShowAreaPicker(false);
+      setCity(extracted.city || 'All');
+      setPlaceLabel(extracted.city || '');
+      setLocality(extracted.locality || '');
+      setMinRent(extracted.minRent != null ? String(extracted.minRent) : '');
+      setMaxRent(extracted.maxRent != null ? String(extracted.maxRent) : '');
+      setRoomType(extracted.roomType || 'ALL');
+      setFurnishing(extracted.furnishing || 'ALL');
+      setGenderAllowed(extracted.genderAllowed || 'ALL');
+      setAvailableBy(extracted.availableBy || '');
+      setHostFilters(nextHostFilters);
+      if (sortOption === 'distance_asc') setSortOption('newest_desc');
+      setPage(0);
+
+      setNlLastQuery(response?.query || queryText);
+      setNlIgnoredPrefs(Array.isArray(response?.ignoredPreferences) ? response.ignoredPreferences : []);
+      setNlNotice(response?.message || '');
+
+      if (response?.results) {
+        setListings(Array.isArray(response.results.content) ? response.results.content : []);
+        setTotalElements(Number(response.results.totalElements) || 0);
+        setTotalPages(Number(response.results.totalPages) || 0);
+        setLoading(false);
+      }
+    } catch (err) {
+      setNlError(
+        err?.message ||
+          'AI search is temporarily unavailable. You can continue using the manual filters.'
+      );
+    } finally {
+      setNlLoading(false);
+    }
+  };
+
+  const removeHostFilter = (key) => {
+    setHostFilters((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
     setPage(0);
   };
 
@@ -609,6 +719,76 @@ export default function RoomieDiscoverView({
       },
     });
   }
+  if (hostFilters.diet) {
+    activeFilters.push({
+      key: 'diet',
+      label: `Diet: ${formatPreferenceLabel('diet', hostFilters.diet)}`,
+      onRemove: () => removeHostFilter('diet'),
+    });
+  }
+  if (hostFilters.smoking) {
+    activeFilters.push({
+      key: 'smoking',
+      label: formatPreferenceLabel('smoking', hostFilters.smoking),
+      onRemove: () => removeHostFilter('smoking'),
+    });
+  }
+  if (hostFilters.drinking) {
+    activeFilters.push({
+      key: 'drinking',
+      label: formatPreferenceLabel('drinking', hostFilters.drinking),
+      onRemove: () => removeHostFilter('drinking'),
+    });
+  }
+  if (hostFilters.sleepSchedule) {
+    activeFilters.push({
+      key: 'sleepSchedule',
+      label: formatPreferenceLabel('sleepSchedule', hostFilters.sleepSchedule),
+      onRemove: () => removeHostFilter('sleepSchedule'),
+    });
+  }
+  if (hostFilters.minCleanliness != null) {
+    activeFilters.push({
+      key: 'minCleanliness',
+      label: `Cleanliness: ${hostFilters.minCleanliness}/5+`,
+      onRemove: () => removeHostFilter('minCleanliness'),
+    });
+  }
+  if (hostFilters.maxNoiseLevel != null) {
+    activeFilters.push({
+      key: 'maxNoiseLevel',
+      label: `Noise: up to ${hostFilters.maxNoiseLevel}/5`,
+      onRemove: () => removeHostFilter('maxNoiseLevel'),
+    });
+  }
+  if (hostFilters.guests) {
+    activeFilters.push({
+      key: 'guests',
+      label: `Guests: ${formatPreferenceLabel('guests', hostFilters.guests)}`,
+      onRemove: () => removeHostFilter('guests'),
+    });
+  }
+  if (hostFilters.workMode) {
+    activeFilters.push({
+      key: 'workMode',
+      label: formatPreferenceLabel('workMode', hostFilters.workMode),
+      onRemove: () => removeHostFilter('workMode'),
+    });
+  }
+  if (hostFilters.occupation) {
+    activeFilters.push({
+      key: 'occupation',
+      label: `Flatmate: ${formatOccupation(hostFilters.occupation)}`,
+      onRemove: () => removeHostFilter('occupation'),
+    });
+  }
+  if (hostFilters.hostGender) {
+    activeFilters.push({
+      key: 'hostGender',
+      label: `Flatmate gender: ${GENDER_LABELS[hostFilters.hostGender] || hostFilters.hostGender}`,
+      onRemove: () => removeHostFilter('hostGender'),
+    });
+  }
 
   const advancedFilterCount =
     (minRent !== '' ? 1 : 0) +
@@ -668,7 +848,95 @@ export default function RoomieDiscoverView({
       />
 
       <Surface className="mb-6 p-4 sm:p-6">
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto] lg:items-end">
+        <div className="mb-4 flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            aria-label="Search mode"
+            className="flex flex-wrap gap-2"
+            role="group"
+          >
+            <FilterChip
+              onClick={() => setSearchMode('manual')}
+              selected={searchMode === 'manual'}
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-4" />
+              Manual filters
+            </FilterChip>
+            <FilterChip
+              onClick={() => {
+                setNlError('');
+                setSearchMode('natural');
+              }}
+              selected={searchMode === 'natural'}
+            >
+              <Sparkles aria-hidden="true" className="size-4" />
+              Natural language
+            </FilterChip>
+          </div>
+
+          <div
+            aria-label="Results view"
+            className="flex items-center gap-2"
+            role="group"
+          >
+            <Button
+              aria-pressed={!mapView}
+              className={cn(
+                'min-h-[44px] rounded-control px-4',
+                !mapView ? CHIP_SELECTED : CHIP_IDLE
+              )}
+              onClick={() => setMapView(false)}
+              type="button"
+              variant="outline"
+            >
+              <List aria-hidden="true" />
+              List
+            </Button>
+            <Button
+              aria-pressed={mapView}
+              className={cn(
+                'min-h-[44px] rounded-control px-4',
+                mapView ? CHIP_SELECTED : CHIP_IDLE
+              )}
+              onClick={() => setMapView(true)}
+              type="button"
+              variant="outline"
+            >
+              <MapPin aria-hidden="true" />
+              Map
+            </Button>
+          </div>
+        </div>
+
+        {searchMode === 'natural' ? (
+          <NaturalLanguageSearchBar
+            error={nlError}
+            ignoredPreferences={nlIgnoredPrefs}
+            lastExtractedQuery={nlLastQuery}
+            loading={nlLoading}
+            notice={nlNotice}
+            onClear={() => {
+              setNlQuery('');
+              setNlError('');
+              setNlNotice('');
+              setNlIgnoredPrefs([]);
+            }}
+            onEditExtractedFilters={() => {
+              setSearchMode('manual');
+              setShowMoreFilters(true);
+            }}
+            onQueryChange={(val) => {
+              setNlQuery(val);
+              if (nlError) setNlError('');
+            }}
+            onSearch={handleNaturalSearch}
+            onSwitchToManual={() => setSearchMode('manual')}
+            query={nlQuery}
+          />
+        ) : null}
+
+        {searchMode === 'manual' ? (
+          <>
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.8fr)_minmax(0,0.8fr)] lg:items-end">
           <label
             className="grid min-w-0 gap-1.5 text-sm font-semibold text-foreground"
             htmlFor="discover-locality"
@@ -742,41 +1010,6 @@ export default function RoomieDiscoverView({
               />
             </span>
           </label>
-
-          <div className="flex items-end">
-            <div
-              aria-label="Results view"
-              className="flex items-center gap-2"
-              role="group"
-            >
-              <Button
-                aria-pressed={!mapView}
-                className={cn(
-                  'min-h-[44px] rounded-control px-4',
-                  !mapView ? CHIP_SELECTED : CHIP_IDLE
-                )}
-                onClick={() => setMapView(false)}
-                type="button"
-                variant="outline"
-              >
-                <List aria-hidden="true" />
-                List
-              </Button>
-              <Button
-                aria-pressed={mapView}
-                className={cn(
-                  'min-h-[44px] rounded-control px-4',
-                  mapView ? CHIP_SELECTED : CHIP_IDLE
-                )}
-                onClick={() => setMapView(true)}
-                type="button"
-                variant="outline"
-              >
-                <MapPin aria-hidden="true" />
-                Map
-              </Button>
-            </div>
-          </div>
         </div>
 
         {isSeeker ? (
@@ -1044,6 +1277,8 @@ export default function RoomieDiscoverView({
               </label>
             </div>
           </div>
+        ) : null}
+          </>
         ) : null}
 
         {activeFilters.length > 0 ? (

@@ -103,6 +103,10 @@ public class SecurityConfig {
                                 org.springframework.http.HttpMethod.GET,
                                 "/api/listings"
                         ).permitAll()
+                        .requestMatchers(
+                                org.springframework.http.HttpMethod.POST,
+                                "/api/search/natural"
+                        ).permitAll()
 
                         // All other endpoints require authentication
                         .anyRequest().authenticated()

@@ -67,6 +67,20 @@ export async function searchListings(criteria = {}, page = 0, size = 12, sort = 
   if (criteria.useMyLocation !== undefined && criteria.useMyLocation !== null) {
     params.append('useMyLocation', String(Boolean(criteria.useMyLocation)));
   }
+  if (criteria.diet) params.append('diet', criteria.diet);
+  if (criteria.smoking) params.append('smoking', criteria.smoking);
+  if (criteria.drinking) params.append('drinking', criteria.drinking);
+  if (criteria.sleepSchedule) params.append('sleepSchedule', criteria.sleepSchedule);
+  if (criteria.minCleanliness !== undefined && criteria.minCleanliness !== null && criteria.minCleanliness !== '') {
+    params.append('minCleanliness', criteria.minCleanliness);
+  }
+  if (criteria.maxNoiseLevel !== undefined && criteria.maxNoiseLevel !== null && criteria.maxNoiseLevel !== '') {
+    params.append('maxNoiseLevel', criteria.maxNoiseLevel);
+  }
+  if (criteria.guests) params.append('guests', criteria.guests);
+  if (criteria.workMode) params.append('workMode', criteria.workMode);
+  if (criteria.occupation) params.append('occupation', criteria.occupation);
+  if (criteria.hostGender) params.append('hostGender', criteria.hostGender);
 
   params.append('page', Math.max(0, Number(page) || 0));
   params.append('size', Math.min(Math.max(1, Number(size) || 12), 50));
