@@ -359,7 +359,6 @@ export default function RoomieProfileView({
   const savedAreaCity = capitalizeWords(locationSetup?.city || DEFAULT_CITY);
   const savedRadiusKm = Number(locationSetup?.radiusKm) || DEFAULT_RADIUS_KM;
   const areaConfigured = Boolean(locationSetup?.locationConfigured);
-  const workPinned = workLat !== '' && workLng !== '';
 
   const searchLocationValue = !locationMode
     ? 'Not set yet'
