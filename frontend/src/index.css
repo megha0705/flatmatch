@@ -250,13 +250,9 @@
   content: '';
 }
 
-/* Match grids keep cards in a row balanced, then release them when one expands. */
+/* Match grids keep cards in a row balanced. */
 .match-grid {
   align-items: stretch;
-}
-
-.match-grid:has([data-match-expanded='true']) {
-  align-items: flex-start;
 }
 
 .match-ring-compact {
@@ -270,6 +266,24 @@
 
 .match-ring-compact > span:last-child {
   font-size: 8px;
+}
+
+.match-ring-large {
+  width: 96px;
+  height: 96px;
+}
+
+.match-ring-large::before {
+  inset: 6px;
+}
+
+.match-ring-large > span:first-child {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.match-ring-large > span:last-child {
+  font-size: 11px;
 }
 
 /* Quiet compatibility factor bars grow in when a match breakdown opens. */

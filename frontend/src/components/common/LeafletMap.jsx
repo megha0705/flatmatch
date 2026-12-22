@@ -109,6 +109,9 @@ export default function LeafletMap({
 
     return () => {
       clearTimeout(resizeTimer);
+      // Leaflet schedules a zoom-transition timeout that can fire after the map
+      // is removed. Clear the flag so the pending callback exits safely.
+      map._animatingZoom = false;
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
@@ -346,7 +349,7 @@ export default function LeafletMap({
       if (onSelectRef.current) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.textContent = 'View details';
+        btn.textContent = 'View room';
         btn.style.cssText =
           "margin-top:8px;width:100%;min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border-radius:12px;border:none;background:#DE5737;color:#fff;font-family:'DM Sans',system-ui,sans-serif;font-weight:600;font-size:13px;cursor:pointer;";
         btn.addEventListener('click', (ev) => {
@@ -397,9 +400,13 @@ export default function LeafletMap({
       map.setView(center, zoom);
     }
 
-    setTimeout(() => {
-      map.invalidateSize();
+    const invalidateTimer = setTimeout(() => {
+      if (mapRef.current) {
+        mapRef.current.invalidateSize();
+      }
     }, 100);
+
+    return () => clearTimeout(invalidateTimer);
   }, [
     listings,
     workLocation?.lat,

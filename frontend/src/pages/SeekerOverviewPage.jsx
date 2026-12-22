@@ -18,6 +18,7 @@ export default function SeekerOverviewPage({
   onNavigate,
   onOpenAuth,
   onViewRoom,
+  onOpenMatch,
   onRetryListings,
 }) {
   const completeness = useMemo(() => {
@@ -156,6 +157,7 @@ export default function SeekerOverviewPage({
                   key={match.userId}
                   match={match}
                   onViewRoom={onViewRoom}
+                  onOpenMatch={onOpenMatch}
                   wide={overviewMatches.length === 1}
                 />
               ))}

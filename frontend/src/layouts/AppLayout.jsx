@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Heart,
   LogIn,
@@ -14,14 +14,13 @@ import {
   isTokenExpired,
   logoutUser,
 } from '../api/auth';
-import { getListingById, getMyListings, searchListings } from '../api/listings';
+import { getMyListings, searchListings } from '../api/listings';
 import { getLocationSetup } from '../api/location';
 import { getMatches } from '../api/matches';
 import { getPreferences } from '../api/preferences';
 import { getProfile } from '../api/profile';
 import AuthDialog from '../components/auth/AuthDialog';
 import { InlineNotice, Skeleton } from '../components/common/Feedback';
-import ListingDetailsModal from '../components/listings/ListingDetailsModal';
 import AccountMenu from '../components/shell/AccountMenu';
 import {
   MobileNavigation,
@@ -34,8 +33,10 @@ import HostOverviewPage from '../pages/HostOverviewPage';
 import LifestylePage from '../pages/LifestylePage';
 import ListingFormPage from '../pages/ListingFormPage';
 import MatchesPage from '../pages/MatchesPage';
+import MatchDetailsPage from '../pages/MatchDetailsPage';
 import OnboardingPage from '../pages/OnboardingPage';
 import ProfilePage from '../pages/ProfilePage';
+import RoomDetailsPage from '../pages/RoomDetailsPage';
 import SeekerOverviewPage from '../pages/SeekerOverviewPage';
 
 function getInitialValidSession() {
@@ -82,12 +83,10 @@ export default function AppLayout() {
   const [myListingsError, setMyListingsError] = useState('');
   const [editingListing, setEditingListing] = useState(null);
 
-  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
-  const [selectedListing, setSelectedListing] = useState(null);
-  const [listingDetailsLoading, setListingDetailsLoading] = useState(false);
-  const [listingDetailsError, setListingDetailsError] = useState('');
-  const [listingDetailsErrorStatus, setListingDetailsErrorStatus] = useState(null);
-  const [pendingListingId, setPendingListingId] = useState(null);
+  const [detailStack, setDetailStack] = useState([]);
+  const detailKeyRef = useRef(0);
+  const prevDetailCountRef = useRef(0);
+  const pendingScrollRef = useRef(null);
 
   const isAuthenticated = Boolean(user && getToken() && !isTokenExpired(getToken()));
   const effectiveMode = preferences?.lookingFor || locationSetup?.lookingFor || null;
@@ -118,7 +117,8 @@ export default function AppLayout() {
     setOverviewMatches([]);
     setMatchesCount(null);
     setEditingListing(null);
-    setDetailsModalOpen(false);
+    setDetailStack([]);
+    pendingScrollRef.current = null;
     setActiveView('overview');
     if (expiredMessage) {
       setNotice(expiredMessage);
@@ -332,37 +332,79 @@ export default function AppLayout() {
     }
   };
 
-  const handleOpenRoomById = async (listingId) => {
-    if (!listingId) return;
-    setPendingListingId(listingId);
-    setSelectedListing(null);
-    setListingDetailsError('');
-    setListingDetailsErrorStatus(null);
-    setListingDetailsLoading(true);
-    setDetailsModalOpen(true);
+  const openDetailView = (entry) => {
+    if (!entry) return;
+    const returnScrollY = window.scrollY;
+    detailKeyRef.current += 1;
+    setDetailStack((prev) => [
+      ...prev,
+      {
+        ...entry,
+        key: `detail-${detailKeyRef.current}`,
+        originView: prev.length === 0 ? activeView : null,
+        returnScrollY,
+      },
+    ]);
+  };
 
-    try {
-      const full = await getListingById(listingId);
-      setSelectedListing(full);
-    } catch (err) {
-      setListingDetailsError(err?.message || 'Unable to load room details.');
-      setListingDetailsErrorStatus(err?.status || null);
-    } finally {
-      setListingDetailsLoading(false);
-    }
+  const openRoomDetails = (listingId) => {
+    if (!listingId) return;
+    openDetailView({ type: 'room', id: listingId });
+  };
+
+  const openMatchDetails = (userId) => {
+    if (!userId) return;
+    openDetailView({ type: 'match', id: userId });
+  };
+
+  const closeDetailView = () => {
+    if (detailStack.length === 0) return;
+    const popped = detailStack[detailStack.length - 1];
+    pendingScrollRef.current = popped.returnScrollY;
+    setDetailStack((prev) => prev.slice(0, -1));
   };
 
   const navigate = (view) => {
     if (view !== 'edit-listing') {
       setEditingListing(null);
     }
+    setDetailStack([]);
+    pendingScrollRef.current = null;
     setActiveView(view);
     setNotice('');
   };
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    setDetailStack((prev) => (prev.length > 0 ? [] : prev));
   }, [activeView]);
+
+  useEffect(() => {
+    const count = detailStack.length;
+    const prevCount = prevDetailCountRef.current;
+    prevDetailCountRef.current = count;
+
+    const pending = pendingScrollRef.current;
+    if (pending !== null) {
+      pendingScrollRef.current = null;
+      window.scrollTo({ top: pending, left: 0, behavior: 'instant' });
+      return;
+    }
+
+    if (count > prevCount) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
+  }, [detailStack]);
+
+  const detailBackLabel = (entry, index) => {
+    if (index > 0) {
+      return detailStack[index - 1]?.type === 'match' ? 'Back to match' : 'Back to room';
+    }
+    if (entry.originView === 'discover') return 'Back to rooms';
+    if (entry.originView === 'matches') return 'Back to matches';
+    if (entry.originView === 'listings') return 'Back to your listings';
+    return 'Back to overview';
+  };
 
   const workLocation = useMemo(() => {
     if (profile?.workLat != null && profile?.workLng != null) {
@@ -448,7 +490,7 @@ export default function AppLayout() {
           }}
           workLocation={workLocation}
           defaultCity={locationSetup?.city || profile?.city || ''}
-          onViewListing={handleOpenRoomById}
+          onViewListing={openRoomDetails}
         />
       );
     }
@@ -462,7 +504,8 @@ export default function AppLayout() {
           onGoToProfile={() => navigate('profile')}
           onGoToLifestyle={() => navigate('lifestyle')}
           onGoToListings={() => navigate('overview')}
-          onViewRoom={handleOpenRoomById}
+          onViewRoom={openRoomDetails}
+          onOpenMatch={openMatchDetails}
           onMatchCountChange={setMatchesCount}
         />
       );
@@ -490,7 +533,7 @@ export default function AppLayout() {
             setEditingListing(listing);
             navigate('edit-listing');
           }}
-          onPreview={handleOpenRoomById}
+          onPreview={openRoomDetails}
           onListingsChanged={setMyListings}
           onNotice={setNotice}
         />
@@ -583,7 +626,7 @@ export default function AppLayout() {
           myListings={myListings}
           loading={myListingsLoading}
           onNavigate={navigate}
-          onViewRoom={handleOpenRoomById}
+          onViewRoom={openRoomDetails}
         />
       );
     }
@@ -601,7 +644,8 @@ export default function AppLayout() {
         matchesLoading={overviewMatchesLoading}
         onNavigate={navigate}
         onOpenAuth={openAuth}
-        onViewRoom={handleOpenRoomById}
+        onViewRoom={openRoomDetails}
+        onOpenMatch={openMatchDetails}
         onRetryListings={loadOverviewListings}
       />
     );
@@ -708,9 +752,44 @@ export default function AppLayout() {
               </InlineNotice>
             ) : null}
 
-            <div key={activeView} className="app-view-enter">
+            <div
+              key={activeView}
+              className="app-view-enter"
+              hidden={detailStack.length > 0}
+            >
               {visiblePage}
             </div>
+
+            {detailStack.map((entry, index) => {
+              const isTop = index === detailStack.length - 1;
+              return (
+                <div
+                  key={entry.key}
+                  className={isTop ? 'app-view-enter' : undefined}
+                  hidden={!isTop}
+                >
+                  {entry.type === 'room' ? (
+                    <RoomDetailsPage
+                      listingId={entry.id}
+                      workLocation={workLocation}
+                      isAuthenticated={isAuthenticated}
+                      onBack={closeDetailView}
+                      backLabel={detailBackLabel(entry, index)}
+                      onRequireLogin={() => openAuth('login')}
+                    />
+                  ) : (
+                    <MatchDetailsPage
+                      userId={entry.id}
+                      isAuthenticated={isAuthenticated}
+                      onBack={closeDetailView}
+                      backLabel={detailBackLabel(entry, index)}
+                      onViewRoom={openRoomDetails}
+                      onRequireLogin={() => openAuth('login')}
+                    />
+                  )}
+                </div>
+              );
+            })}
           </main>
 
           <footer className="border-t border-line bg-card px-4 py-6 sm:px-6 lg:px-8 xl:px-9">
@@ -732,26 +811,6 @@ export default function AppLayout() {
         initialMode={authMode}
         onOpenChange={setAuthOpen}
         onAuthSuccess={handleAuthSuccess}
-      />
-
-      <ListingDetailsModal
-        listing={selectedListing}
-        workLocation={workLocation}
-        isOpen={detailsModalOpen}
-        onClose={() => {
-          setDetailsModalOpen(false);
-          setSelectedListing(null);
-          setListingDetailsError('');
-          setListingDetailsErrorStatus(null);
-        }}
-        loading={listingDetailsLoading}
-        error={listingDetailsError}
-        errorStatus={listingDetailsErrorStatus}
-        onRetry={() => handleOpenRoomById(pendingListingId)}
-        onRequireLogin={() => {
-          setDetailsModalOpen(false);
-          openAuth('login');
-        }}
       />
     </div>
   );

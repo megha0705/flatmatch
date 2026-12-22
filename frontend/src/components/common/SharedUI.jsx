@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Armchair,
+  ArrowLeft,
   BadgeCheck,
   BedDouble,
   CalendarDays,
@@ -74,7 +75,7 @@ export function InitialAvatar({ name = '', photoUrl = null, size = 'md' }) {
   );
 }
 
-export function ScoreRing({ score, compact = false }) {
+export function ScoreRing({ score, compact = false, large = false }) {
   const numeric = Number(score);
   const hasScore = score !== null && score !== undefined && Number.isFinite(numeric);
   const display = hasScore ? Math.round(numeric) : null;
@@ -82,7 +83,12 @@ export function ScoreRing({ score, compact = false }) {
   return (
     <div
       aria-label={hasScore ? `${display}% compatible` : 'Compatibility score unavailable'}
-      className={cn('match-ring', compact && 'match-ring-compact', !hasScore && 'match-ring-empty')}
+      className={cn(
+        'match-ring',
+        compact && 'match-ring-compact',
+        large && 'match-ring-large',
+        !hasScore && 'match-ring-empty'
+      )}
       role="img"
       style={{ '--score-angle': `${clamped * 3.6}deg` }}
     >
@@ -93,6 +99,23 @@ export function ScoreRing({ score, compact = false }) {
         {hasScore ? 'match' : 'no score'}
       </span>
     </div>
+  );
+}
+
+export function BackButton({ label = 'Back', onClick, className = '' }) {
+  return (
+    <Button
+      className={cn(
+        '-ml-2 min-h-[44px] gap-1.5 px-2 text-sm font-semibold',
+        className
+      )}
+      onClick={onClick}
+      type="button"
+      variant="ghost"
+    >
+      <ArrowLeft aria-hidden="true" />
+      {label}
+    </Button>
   );
 }
 
@@ -290,7 +313,7 @@ export function ListingCard({
               onClick={() => onViewListing && onViewListing(listing.id)}
               variant="outline"
             >
-              View details
+              View room
             </Button>
           </div>
         </div>

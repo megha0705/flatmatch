@@ -11,7 +11,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { getMatchByUserId, getMatches } from '../api/matches';
+import { getMatches } from '../api/matches';
 import { getPreferences } from '../api/preferences';
 import { Button } from '../components/ui/button';
 import MatchCard from '../components/matches/MatchCard';
@@ -27,6 +27,7 @@ export default function RoomieMatchesView({
   onGoToLifestyle,
   onGoToListings,
   onViewRoom,
+  onOpenMatch,
   onMatchCountChange,
 }) {
   const [viewState, setViewState] = useState('loading');
@@ -37,8 +38,6 @@ export default function RoomieMatchesView({
   const [totalElements, setTotalElements] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState('');
-  const [refreshingIds, setRefreshingIds] = useState({});
-  const [matchNotices, setMatchNotices] = useState({});
 
   const reportCount = useCallback(
     (count) => {
@@ -59,7 +58,6 @@ export default function RoomieMatchesView({
     setViewState('loading');
     setErrorMessage('');
     setLoadMoreError('');
-    setMatchNotices({});
 
     try {
       const prefRes = await getPreferences();
@@ -156,35 +154,6 @@ export default function RoomieMatchesView({
       }
     } finally {
       setLoadingMore(false);
-    }
-  };
-
-  const handleExpandMatch = async (userId) => {
-    if (!userId) return;
-    setRefreshingIds((prev) => ({ ...prev, [userId]: true }));
-    setMatchNotices((prev) => {
-      if (!prev[userId]) return prev;
-      const next = { ...prev };
-      delete next[userId];
-      return next;
-    });
-
-    try {
-      const freshMatch = await getMatchByUserId(userId);
-      setMatches((prev) => prev.map((m) => (m.userId === userId ? freshMatch : m)));
-    } catch (err) {
-      if (err?.status === 401 || err?.status === 403) {
-        reportCount(null);
-        setErrorMessage(err.message || 'Your session has expired. Please sign in again.');
-        setViewState('auth_error');
-      } else if (err?.status === 404) {
-        setMatchNotices((prev) => ({
-          ...prev,
-          [userId]: 'This match is no longer available. Refresh to see current matches.',
-        }));
-      }
-    } finally {
-      setRefreshingIds((prev) => ({ ...prev, [userId]: false }));
     }
   };
 
@@ -333,8 +302,8 @@ export default function RoomieMatchesView({
                 {totalElements} ranked {totalElements === 1 ? 'match' : 'matches'}
               </p>
               <p className="mt-0.5 text-sm leading-[1.55] text-muted-foreground">
-                Best matches first, based on the habits you both shared. Expand any match to see
-                how each factor scored.
+                Best matches first, based on the habits you both shared. Open any match to see
+                the full compatibility breakdown.
               </p>
             </div>
           </div>
@@ -349,9 +318,7 @@ export default function RoomieMatchesView({
                 key={match.userId}
                 match={match}
                 onViewRoom={onViewRoom}
-                onExpandMatch={handleExpandMatch}
-                refreshingMatch={Boolean(refreshingIds[match.userId])}
-                matchRefreshNotice={matchNotices[match.userId] || ''}
+                onOpenMatch={onOpenMatch}
                 wide={matches.length === 1}
               />
             ))}

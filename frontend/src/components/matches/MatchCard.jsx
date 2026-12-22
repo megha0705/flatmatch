@@ -1,22 +1,17 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Home,
   Info,
-  Loader2,
   MapPin,
-  MinusCircle,
 } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import {
   formatDate,
-  formatFactorTone,
   formatIndianPrice,
   formatMatchBand,
   formatOccupation,
@@ -33,26 +28,8 @@ const BAND_BADGE_VARIANT = {
   POSSIBLE: 'muted',
 };
 
-const FACTOR_TONE_STYLE = {
-  GOOD: {
-    bar: 'bg-success-foreground',
-    text: 'text-success-foreground',
-    Icon: CheckCircle2,
-  },
-  NEUTRAL: {
-    bar: 'bg-muted-foreground/60',
-    text: 'text-muted-foreground',
-    Icon: MinusCircle,
-  },
-  WARNING: {
-    bar: 'bg-warning-foreground',
-    text: 'text-warning-foreground',
-    Icon: AlertTriangle,
-  },
-};
-
 function RoomThumb({ listing }) {
-  const [photoError, setPhotoError] = useState(false);
+  const [photoError, setPhotoError] = React.useState(false);
   const className =
     'size-20 shrink-0 rounded-inset border border-line object-cover sm:size-24';
 
@@ -82,13 +59,9 @@ function RoomThumb({ listing }) {
 export default function RoomieMatchCard({
   match,
   onViewRoom,
-  onExpandMatch,
-  refreshingMatch = false,
-  matchRefreshNotice = '',
+  onOpenMatch,
   wide = false,
 }) {
-  const [expanded, setExpanded] = useState(false);
-
   const listings = Array.isArray(match.listings) ? match.listings : [];
   const primaryListing = listings[0] || null;
   const extraListings = listings.slice(1);
@@ -106,7 +79,6 @@ export default function RoomieMatchCard({
   const rawScore = Number(match.score);
   const hasScore =
     match.score !== null && match.score !== undefined && Number.isFinite(rawScore);
-  const scoreDisplay = hasScore ? Math.round(rawScore) : null;
   const bandLabel = formatMatchBand(match.band);
   const bandVariant = BAND_BADGE_VARIANT[match.band] || 'muted';
   const BandIcon =
@@ -114,24 +86,9 @@ export default function RoomieMatchCard({
   const factorCountLabel = `${factors.length} shared ${
     factors.length === 1 ? 'factor' : 'factors'
   }`;
-  const strongCount = factors.filter((factor) => factor.tone === 'GOOD').length;
-  const warningCount = factors.filter((factor) => factor.tone === 'WARNING').length;
-  const neutralCount = factors.length - strongCount - warningCount;
-  const panelId = `match-why-${match.userId || 'match'}`;
-
-  const handleToggleExpand = () => {
-    const next = !expanded;
-    setExpanded(next);
-    if (next && onExpandMatch) {
-      onExpandMatch(match.userId);
-    }
-  };
 
   return (
-    <Surface
-      data-match-expanded={expanded ? 'true' : 'false'}
-      className="flex min-w-0 flex-col overflow-hidden transition-[border-color,box-shadow] duration-150 ease-out hover:border-line-strong hover:shadow-elevation-hover"
-    >
+    <Surface className="flex min-w-0 flex-col overflow-hidden transition-[border-color,box-shadow] duration-150 ease-out hover:border-line-strong hover:shadow-elevation-hover">
       <div className="flex flex-1 flex-col p-5 sm:p-6">
         <div
           className={cn(
@@ -350,177 +307,25 @@ export default function RoomieMatchCard({
           <div className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
             <Button
               type="button"
-              variant="outline"
-              aria-expanded={expanded}
-              aria-controls={panelId}
-              onClick={handleToggleExpand}
               className="min-h-[44px] w-full sm:w-auto"
+              onClick={() => onOpenMatch && onOpenMatch(match.userId)}
             >
-              {expanded ? 'Hide why' : 'See why they fit'}
-              {expanded ? (
-                <ChevronUp aria-hidden="true" />
-              ) : (
-                <ChevronDown aria-hidden="true" />
-              )}
+              See details <ArrowRight aria-hidden="true" />
             </Button>
 
             {primaryListing ? (
               <Button
                 type="button"
+                variant="outline"
                 className="min-h-[44px] w-full sm:w-auto"
                 onClick={() => onViewRoom && onViewRoom(primaryListing.id)}
               >
-                View room <ArrowRight aria-hidden="true" />
+                View room
               </Button>
             ) : null}
           </div>
         </div>
       </div>
-
-      {expanded ? (
-        <div
-          id={panelId}
-          className="animate-fade-in border-t border-line bg-muted/30 p-4 motion-reduce:animate-none sm:p-5"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h4 className="type-card-title text-base">Why you match</h4>
-              <p className="mt-0.5 text-sm leading-[1.45] text-muted-foreground">
-                {scoreDisplay !== null
-                  ? factors.length > 0
-                    ? `${scoreDisplay}% overall compatibility across ${factorCountLabel}.`
-                    : `${scoreDisplay}% overall compatibility.`
-                  : 'Compatibility score unavailable.'}
-              </p>
-            </div>
-
-            {refreshingMatch ? (
-              <span
-                role="status"
-                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-              >
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                Refreshing details…
-              </span>
-            ) : null}
-          </div>
-
-          {factors.length > 0 ? (
-            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-              {strongCount > 0 ? (
-                <span className="inline-flex items-center gap-1 text-success-foreground">
-                  <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                  {strongCount} strong {strongCount === 1 ? 'fit' : 'fits'}
-                </span>
-              ) : null}
-              {neutralCount > 0 ? (
-                <span className="inline-flex items-center gap-1 text-muted-foreground">
-                  <MinusCircle className="size-3.5" aria-hidden="true" />
-                  {neutralCount} neutral
-                </span>
-              ) : null}
-              {warningCount > 0 ? (
-                <span className="inline-flex items-center gap-1 text-warning-foreground">
-                  <AlertTriangle className="size-3.5" aria-hidden="true" />
-                  {warningCount} worth discussing
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-
-          {matchRefreshNotice ? (
-            <div
-              role="status"
-              className="mt-2.5 flex items-start gap-2 rounded-inset bg-warning/60 p-2.5 text-sm text-warning-foreground"
-            >
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>{matchRefreshNotice}</span>
-            </div>
-          ) : null}
-
-          {factors.length > 0 ? (
-            <div className="mt-3 divide-y divide-line">
-              {factors.map((factor, idx) => {
-                const tone = FACTOR_TONE_STYLE[factor.tone] || FACTOR_TONE_STYLE.NEUTRAL;
-                const ToneIcon = tone.Icon;
-                const rawPct = Number(factor.percent);
-                const hasPct =
-                  factor.percent !== null &&
-                  factor.percent !== undefined &&
-                  Number.isFinite(rawPct);
-                const displayPct = hasPct ? Math.round(rawPct) : null;
-                const barPct = hasPct ? Math.max(0, Math.min(rawPct, 100)) : 0;
-                const toneLabel = formatFactorTone(factor.tone);
-
-                return (
-                  <div
-                    key={`${factor.label}-${idx}`}
-                    className="py-2.5 first:pt-0 last:pb-0"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
-                      <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
-                        <ToneIcon
-                          className={cn('size-4 shrink-0', tone.text)}
-                          aria-hidden="true"
-                        />
-                        <span className="min-w-0 break-words">{factor.label}</span>
-                      </span>
-                      <span className="flex items-center gap-2">
-                        {toneLabel ? (
-                          <span className={cn('text-xs font-medium', tone.text)}>
-                            {toneLabel}
-                          </span>
-                        ) : null}
-                        <span className="text-sm font-semibold tabular-nums text-foreground">
-                          {displayPct !== null ? `${displayPct}%` : '—'}
-                        </span>
-                      </span>
-                    </div>
-
-                    <div
-                      role="progressbar"
-                      aria-valuenow={Math.round(barPct)}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuetext={
-                        displayPct !== null
-                          ? `${displayPct}%${toneLabel ? ` — ${toneLabel}` : ''}`
-                          : 'Compatibility score unavailable'
-                      }
-                      aria-label={`${factor.label} compatibility score`}
-                      className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-line/70"
-                    >
-                      <div
-                        className={cn(
-                          'match-factor-bar h-full rounded-full transition-[width] duration-300',
-                          tone.bar
-                        )}
-                        style={{ width: `${barPct}%` }}
-                      />
-                    </div>
-
-                    <p className="mt-1 text-sm leading-[1.45] text-muted-foreground">
-                      {factor.reason}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="mt-3 rounded-inset bg-card/70 p-2.5 text-sm text-muted-foreground">
-              No shared factor details are available for this match yet.
-            </p>
-          )}
-
-          <p className="mt-3 flex items-start gap-2 rounded-inset bg-card/70 p-2.5 text-xs leading-[1.45] text-muted-foreground">
-            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>
-              Scores use the habits you both shared. Deal-breakers and gender preferences are
-              applied before ranking.
-            </span>
-          </p>
-        </div>
-      ) : null}
     </Surface>
   );
 }
