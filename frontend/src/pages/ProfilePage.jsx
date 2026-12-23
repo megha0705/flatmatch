@@ -14,6 +14,7 @@ import {
   Navigation,
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   UserRound,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ import {
   formatPreferenceLabel,
 } from '../utils/preferencesConstants';
 import { DEFAULT_CITY, DEFAULT_RADIUS_KM, RADIUS_PRESETS_KM, getCityCoords } from '../utils/geo';
+import { getProfileReadiness } from '../utils/profileReadiness';
 import {
   ChoiceGroup,
   EmailVerifiedPill,
@@ -471,8 +473,15 @@ export default function RoomieProfileView({
         : 'Pin your search center and choose a 2, 5 or 10 km radius.'
       : 'Choose whether you are looking for a room or hosting one in Lifestyle & budget to set your location.';
 
+  const readiness = getProfileReadiness({
+    isAuthenticated,
+    profile,
+    preferences,
+    locationSetup,
+  });
+
   return (
-    <div>
+    <div className="max-w-[1120px]">
       <PageHeading
         eyebrow="Your roomie profile"
         title={needsSetup ? 'Set up your profile' : 'Your roomie profile'}
@@ -490,7 +499,7 @@ export default function RoomieProfileView({
       ) : null}
 
       <Surface className="p-5 sm:p-6">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
           <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center">
             <InitialAvatar name={displayName} photoUrl={photoPreview} size="xl" />
             <div className="min-w-0">
@@ -511,6 +520,7 @@ export default function RoomieProfileView({
                   <span>{profile.age} years old</span>
                   <span>{GENDER_LABELS[profile.gender] || profile.gender}</span>
                   <span>{formatOccupation(profile.occupation)}</span>
+                  {profile.organization ? <span>at {profile.organization}</span> : null}
                   <span>{capitalizeWords(profile.city)}</span>
                 </div>
               ) : (
@@ -520,19 +530,55 @@ export default function RoomieProfileView({
               )}
             </div>
           </div>
-          {profile ? (
-            <Button
-              type="button"
-              className="min-h-[44px] w-fit rounded-lg"
-              onClick={() => {
-                setError('');
-                setEditing((v) => !v);
-              }}
-              variant="outline"
-            >
-              <UserRound aria-hidden="true" /> {editing ? 'Cancel edit' : 'Edit profile'}
-            </Button>
-          ) : null}
+          <div className="flex w-full shrink-0 flex-col gap-3 sm:w-64 sm:self-start lg:w-60">
+            <div className="grid gap-2">
+              {profile ? (
+                <Button
+                  type="button"
+                  className="min-h-[44px] w-full rounded-control"
+                  onClick={() => {
+                    setError('');
+                    setEditing((v) => !v);
+                  }}
+                  variant="outline"
+                >
+                  <UserRound aria-hidden="true" /> {editing ? 'Cancel edit' : 'Edit profile'}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                className="min-h-[44px] w-full rounded-control"
+                onClick={() => onNavigate?.('lifestyle')}
+                variant="outline"
+              >
+                <SlidersHorizontal aria-hidden="true" />
+                {preferences ? 'Edit preferences' : 'Set lifestyle & budget'}
+              </Button>
+            </div>
+            <div className="rounded-inset bg-inset p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-muted-foreground">Profile readiness</p>
+                <span className="font-display text-sm font-bold tabular-nums text-primary-text">
+                  {readiness.completeness}%
+                </span>
+              </div>
+              <div
+                role="img"
+                aria-label={`Profile readiness ${readiness.completeness} percent`}
+                className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70"
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-300"
+                  style={{ width: `${readiness.completeness}%` }}
+                />
+              </div>
+              <p className="mt-2 text-sm leading-5 text-muted-foreground">
+                {readiness.missingSteps.length === 0
+                  ? 'All setup steps complete'
+                  : `${readiness.completedCount} of ${readiness.totalCount} steps complete`}
+              </p>
+            </div>
+          </div>
         </div>
 
         {editing ? (
@@ -551,9 +597,9 @@ export default function RoomieProfileView({
               <InitialAvatar name={name || displayName} photoUrl={photoPreview} size="lg" />
               <div className="min-w-0 flex-1 space-y-2">
                 <p className="text-sm font-semibold text-foreground">Profile photo</p>
-                <p className="text-xs text-muted-foreground">JPG, PNG, or WebP up to 5 MB.</p>
+                <p className="text-sm leading-5 text-muted-foreground">JPG, PNG, or WebP up to 5 MB.</p>
                 <div className="flex flex-wrap gap-2">
-                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 text-xs font-medium hover:bg-accent">
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-inset">
                     <Camera className="size-3.5" aria-hidden="true" />
                     {photoBusy ? 'Uploading...' : photoPreview ? 'Change photo' : 'Upload photo'}
                     <input
@@ -635,7 +681,7 @@ export default function RoomieProfileView({
               </label>
             </div>
 
-            <p className="-mt-2 text-xs leading-5 text-muted-foreground">
+            <p className="-mt-2 text-sm leading-5 text-muted-foreground">
               Your profile city is shown on your profile. Search area and commute anchor are managed
               separately below.
             </p>
@@ -660,7 +706,7 @@ export default function RoomieProfileView({
                   <p className="text-sm font-semibold text-foreground">
                     Commute anchor (optional)
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-sm leading-5 text-muted-foreground">
                     Pin your approximate workplace or campus to see distances on rooms.
                   </p>
                 </div>
@@ -674,7 +720,7 @@ export default function RoomieProfileView({
                         setWorkLat('');
                         setWorkLng('');
                       }}
-                      className="min-h-[44px] text-xs text-destructive"
+                      className="min-h-[44px] text-sm text-destructive"
                     >
                       Clear pin
                     </Button>
@@ -691,7 +737,7 @@ export default function RoomieProfileView({
                       }
                       setShowWorkMap((v) => !v);
                     }}
-                    className="min-h-[44px] rounded-lg text-xs"
+                    className="min-h-[44px] rounded-lg text-sm"
                   >
                     <MapPin aria-hidden="true" />
                     {showWorkMap ? 'Hide location search' : 'Search or pin location'}
@@ -700,7 +746,7 @@ export default function RoomieProfileView({
               </div>
 
               <label
-                className="grid gap-1.5 text-xs font-medium text-muted-foreground"
+                className="grid gap-1.5 text-sm font-medium text-muted-foreground"
                 htmlFor="profile-work-label"
               >
                 Area label
@@ -729,7 +775,7 @@ export default function RoomieProfileView({
                       : getCityCoords(city).lng
                   }
                   radiusKm={null}
-                  mapHeightClass="h-40"
+                  mapHeightClass="h-56 sm:h-64"
                   onChange={(next) => {
                     setWorkLat(String(next.latitude));
                     setWorkLng(String(next.longitude));
@@ -828,23 +874,13 @@ export default function RoomieProfileView({
       </Surface>
 
       <Surface className="mt-6 p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="font-display text-xl font-semibold leading-7 text-foreground">
-              Lifestyle highlights
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              A quick look at the habits and budget you have saved.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onNavigate?.('lifestyle')}
-            className="min-h-[44px] rounded-lg"
-          >
-            {preferences ? 'Edit preferences' : 'Set lifestyle & budget'}
-          </Button>
+        <div>
+          <h2 className="font-display text-xl font-semibold leading-7 text-foreground">
+            Lifestyle highlights
+          </h2>
+          <p className="mt-1 text-sm leading-5 text-muted-foreground">
+            A quick look at the habits and budget you have saved.
+          </p>
         </div>
 
         {preferences ? (
@@ -940,7 +976,7 @@ export default function RoomieProfileView({
               longitude={locLng}
               radiusKm={locRadiusKm}
               pinConfigured={Boolean(locationSetup?.locationConfigured)}
-              mapHeightClass="h-56"
+              mapHeightClass="h-64 sm:h-80"
               onChange={(next) => {
                 setLocCity(next.city);
                 setLocLat(next.latitude);
@@ -977,7 +1013,7 @@ export default function RoomieProfileView({
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
         <div className="min-w-0">
-          <p className="flex items-center gap-2 font-semibold text-foreground">
+          <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Mail className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
             <span className="break-all">{userEmail}</span>
           </p>
@@ -1008,12 +1044,12 @@ export default function RoomieProfileView({
 function ProfileFact({ icon: Icon, label, value, hint }) {
   return (
     <div className="min-w-0 border-l-2 border-border pl-4">
-      <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+      <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
         <Icon aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
         {label}
       </p>
       <p className="mt-1.5 break-words text-sm font-semibold text-foreground">{value}</p>
-      {hint ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className="mt-1 text-sm leading-5 text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }

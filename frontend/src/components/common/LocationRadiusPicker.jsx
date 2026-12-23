@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Crosshair, MapPin, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { Check, Crosshair, MapPin, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import LeafletMap from './LeafletMap';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -16,6 +16,23 @@ import {
 const QUICK_CITIES = Object.keys(CITY_COORDS).filter((c) => c !== 'Bangalore');
 
 /**
+ * Pick a friendly base city from a free-form geocoder address, falling back to
+ * the current city when no known city is mentioned.
+ */
+function inferCityFromAddress(address, fallbackCity) {
+  const text = String(address || '').toLowerCase();
+  if (!text) return fallbackCity || DEFAULT_CITY;
+  if (text.includes('bangalore') || text.includes('bengaluru')) return 'Bengaluru';
+  if (text.includes('delhi') || text.includes('noida') || text.includes('gurugram') || text.includes('gurgaon')) {
+    return 'Delhi NCR';
+  }
+  const match = Object.keys(CITY_COORDS).find(
+    (key) => key !== 'Bangalore' && text.includes(key.toLowerCase())
+  );
+  return match || fallbackCity || DEFAULT_CITY;
+}
+
+/**
  * Reusable location picker shared across onboarding, discovery, profile and listing pin forms.
  * Hosts get an interactive street-level pin picker with readable reverse-geocoded addresses.
  * Seekers and generic commute anchors use search plus a preview map.
@@ -27,7 +44,7 @@ export default function LocationRadiusPicker({
   longitude,
   radiusKm = DEFAULT_RADIUS_KM,
   pinConfigured = false,
-  mapHeightClass = 'h-44',
+  mapHeightClass = 'h-64 sm:h-80',
   onChange,
 }) {
   const [geoBusy, setGeoBusy] = useState(false);
@@ -198,7 +215,16 @@ export default function LocationRadiusPicker({
               .then((data) => {
                 if (seq !== placeLabelSeqRef.current) return;
                 const place = String(data?.displayName || '').trim();
-                if (place) setSelectedPlaceLabel(place);
+                if (!place) return;
+                setSelectedPlaceLabel(place);
+                const inferredCity = inferCityFromAddress(place, city);
+                if (inferredCity.toLowerCase() !== String(city || '').toLowerCase()) {
+                  emit({
+                    city: inferredCity,
+                    latitude: nextLat,
+                    longitude: nextLng,
+                  });
+                }
               })
               .catch(() => {});
           }
@@ -268,7 +294,7 @@ export default function LocationRadiusPicker({
       return;
     }
     emit({
-      city: result.name || city,
+      city: inferCityFromAddress(displayName, result.name || city),
       latitude: roundCoord5(resultLat),
       longitude: roundCoord5(resultLng),
       label,
@@ -317,7 +343,7 @@ export default function LocationRadiusPicker({
               onChange={(e) => setSearchTerm(e.target.value)}
               onKeyDown={handleSearchKeyDown}
               placeholder={city ? `e.g. Indiranagar, ${city}` : 'e.g. Indiranagar, Bengaluru'}
-              className="w-full text-sm"
+              className="h-12 w-full rounded-control text-base"
               autoComplete="off"
             />
           </label>
@@ -326,7 +352,7 @@ export default function LocationRadiusPicker({
               type="button"
               disabled={searching}
               onClick={handleSearch}
-              className="w-full sm:w-auto"
+              className="min-h-[48px] w-full sm:w-auto"
             >
               <Search aria-hidden="true" />
               {searching ? 'Searching...' : 'Search places'}
@@ -336,7 +362,7 @@ export default function LocationRadiusPicker({
               variant="outline"
               disabled={geoBusy}
               onClick={handleUseCurrentLocation}
-              className="w-full sm:w-auto"
+              className="min-h-[48px] w-full sm:w-auto"
             >
               <Crosshair aria-hidden="true" />
               {geoBusy ? 'Locating...' : 'Use current location'}
@@ -395,8 +421,8 @@ export default function LocationRadiusPicker({
           pickerFocus={pinFocus}
           center={[activeLat, activeLng]}
           zoom={hasPin ? 16 : 13}
-          heightClass="h-[380px] sm:h-[420px]"
-          className="min-h-[380px]"
+          heightClass={mapHeightClass}
+          className="min-w-0"
         />
 
         <div
@@ -449,62 +475,25 @@ export default function LocationRadiusPicker({
   if (isSeeker) {
     const placeName = selectedPlaceLabel?.trim() || city?.trim() || DEFAULT_CITY;
     return (
-      <div className="space-y-6">
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground">
+      <div className="min-w-0 space-y-6">
+        <section className="min-w-0 space-y-4">
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold leading-5 text-foreground">
               1. Search a place or use current location
             </h3>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={geoBusy}
-              onClick={handleUseCurrentLocation}
-              className="min-h-[44px]"
-            >
-              <Crosshair className="size-3.5" aria-hidden="true" />
-              {geoBusy ? 'Locating...' : 'Use current location'}
-            </Button>
+            <p className="text-sm leading-5 text-muted-foreground">
+              Search a city, neighbourhood or landmark to set your search center.
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick city choices">
-            {QUICK_CITIES.map((c) => {
-              const active =
-                (selectedPlaceLabel || city)?.trim().toLowerCase() === c.toLowerCase();
-              return (
-                <Button
-                  key={c}
-                  type="button"
-                  size="sm"
-                  variant={active ? 'secondary' : 'outline'}
-                  onClick={() => {
-                    const coords = getCityCoords(c);
-                    placeLabelSeqRef.current += 1;
-                    setSelectedPlaceLabel(c);
-                    setSearchTerm(c);
-                    emit({
-                      city: c,
-                      latitude: coords.lat,
-                      longitude: coords.lng,
-                    });
-                    setGeoError('');
-                    clearSearchFeedback();
-                  }}
-                  className="min-h-[44px] rounded-full px-3.5"
-                >
-                  {c}
-                </Button>
-              );
-            })}
-          </div>
-
-          <div role="search" className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <div className="space-y-2">
             <label
-              className="grid min-w-0 flex-1 gap-2 text-[0.9375rem] font-semibold leading-5 text-foreground"
+              className="block text-sm font-semibold leading-5 text-foreground"
               htmlFor={searchInputId}
             >
               Search city or area
+            </label>
+            <div role="search" className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
               <Input
                 id={searchInputId}
                 type="search"
@@ -515,20 +504,74 @@ export default function LocationRadiusPicker({
                 placeholder={
                   city ? `e.g. ${city} or a neighbourhood` : 'e.g. Indiranagar, Bengaluru'
                 }
-                className="w-full text-sm"
+                className="h-12 min-w-0 flex-1 rounded-control text-base"
                 autoComplete="off"
               />
-            </label>
-            <Button
-              type="button"
-              disabled={searching}
-              onClick={handleSearch}
-              className="w-full sm:w-auto"
-            >
-              <Search aria-hidden="true" />
-              {searching ? 'Searching...' : 'Search places'}
-            </Button>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  type="button"
+                  disabled={searching}
+                  onClick={handleSearch}
+                  className="min-h-[48px] w-full sm:w-auto"
+                >
+                  <Search aria-hidden="true" />
+                  {searching ? 'Searching...' : 'Search places'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={geoBusy}
+                  onClick={handleUseCurrentLocation}
+                  className="min-h-[48px] w-full sm:w-auto"
+                >
+                  <Crosshair aria-hidden="true" />
+                  {geoBusy ? 'Locating...' : 'Use current location'}
+                </Button>
+              </div>
+            </div>
           </div>
+
+          <div className="space-y-2">
+            <p className="text-sm font-medium leading-5 text-muted-foreground">Popular cities</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Quick city choices">
+              {QUICK_CITIES.map((c) => {
+                const active =
+                  (selectedPlaceLabel || city)?.trim().toLowerCase() === c.toLowerCase();
+                return (
+                  <Button
+                    key={c}
+                    type="button"
+                    size="sm"
+                    variant={active ? 'secondary' : 'outline'}
+                    aria-pressed={active}
+                    onClick={() => {
+                      const coords = getCityCoords(c);
+                      placeLabelSeqRef.current += 1;
+                      setSelectedPlaceLabel(c);
+                      setSearchTerm(c);
+                      emit({
+                        city: c,
+                        latitude: coords.lat,
+                        longitude: coords.lng,
+                      });
+                      setGeoError('');
+                      clearSearchFeedback();
+                    }}
+                    className="min-h-[44px] rounded-full px-4 text-sm"
+                  >
+                    {active ? <Check aria-hidden="true" /> : null}
+                    {c}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+
+          {geoError ? (
+            <p role="alert" className="text-sm font-medium text-destructive">
+              {geoError}
+            </p>
+          ) : null}
 
           {searchMessage ? (
             <p
@@ -567,54 +610,73 @@ export default function LocationRadiusPicker({
               ))}
             </ul>
           ) : null}
+        </section>
 
-          <p className="flex items-start gap-1.5 text-sm leading-[1.55] text-muted-foreground">
-            <MapPin className="mt-0.5 size-3.5 shrink-0 text-primary-text" aria-hidden="true" />
-            <span>
-              Search center: <span className="font-semibold text-foreground">{placeName}</span>
-            </span>
-          </p>
-        </div>
-
-        <div className="space-y-3 border-t border-line pt-4">
-          <h3 className="text-sm font-semibold text-foreground">
-            2. Choose your search radius
-          </h3>
+        <section className="min-w-0 space-y-3 border-t border-line pt-5">
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold leading-5 text-foreground">
+              2. Choose your search radius
+            </h3>
+            <p className="text-sm leading-5 text-muted-foreground">
+              Rooms are recommended within this distance of your search center.
+            </p>
+          </div>
           <div
-            className="flex flex-wrap items-center gap-2"
+            className="grid grid-cols-3 gap-2"
             role="group"
             aria-label="Search radius"
           >
-            {RADIUS_PRESETS_KM.map((km) => (
-              <Button
-                key={km}
-                type="button"
-                size="sm"
-                aria-pressed={Number(radiusKm) === km}
-                variant={Number(radiusKm) === km ? 'secondary' : 'outline'}
-                onClick={() => emit({ radiusKm: km })}
-                className="min-h-[44px] rounded-full px-3.5"
-              >
-                {km} km
-              </Button>
-            ))}
-            {hasLegacyRadius ? (
+            {RADIUS_PRESETS_KM.map((km) => {
+              const selected = Number(radiusKm) === km;
+              return (
+                <Button
+                  key={km}
+                  type="button"
+                  size="sm"
+                  aria-pressed={selected}
+                  variant={selected ? 'secondary' : 'outline'}
+                  onClick={() => emit({ radiusKm: km })}
+                  className="min-h-[48px] w-full rounded-full px-3 text-sm tabular-nums"
+                >
+                  {km} km
+                </Button>
+              );
+            })}
+          </div>
+          {hasLegacyRadius ? (
+            <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex min-h-[28px] items-center rounded-full border border-primary-tint-strong bg-primary-tint px-3 py-1 text-xs font-medium text-primary-text">
                 Saved: {radiusKm} km
               </span>
-            ) : null}
-          </div>
-          {hasLegacyRadius ? (
-            <span className="text-sm text-muted-foreground">
-              Your saved {radiusKm} km radius stays until you choose a preset.
-            </span>
+              <span className="text-sm text-muted-foreground">
+                Your saved {radiusKm} km radius stays until you choose a preset.
+              </span>
+            </div>
           ) : null}
-        </div>
+        </section>
 
-        <div className="space-y-3 border-t border-line pt-4">
-          <h3 className="text-sm font-semibold text-foreground">
+        <section className="min-w-0 space-y-3 border-t border-line pt-5">
+          <h3 className="text-sm font-semibold leading-5 text-foreground">
             3. Check your search area
           </h3>
+          <div
+            className="grid gap-4 rounded-inset bg-inset p-4 sm:grid-cols-2"
+            aria-live="polite"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted-foreground">Search center</p>
+              <p className="mt-1 flex items-start gap-1.5 break-words text-sm font-semibold leading-5 text-foreground">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
+                <span>{placeName}</span>
+              </p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted-foreground">Search radius</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums leading-5 text-foreground">
+                {seekerRadiusKm} km
+              </p>
+            </div>
+          </div>
           <LeafletMap
             searchArea={{
               lat: activeLat,
@@ -623,31 +685,21 @@ export default function LocationRadiusPicker({
               label: placeName,
             }}
             center={[activeLat, activeLng]}
-            heightClass="h-[320px] sm:h-[380px]"
-            className="min-h-[320px]"
+            heightClass={mapHeightClass}
+            className="min-w-0"
             zoom={12}
           />
-          <p className="text-sm leading-[1.55] text-muted-foreground">
-            {seekerRadiusKm} km radius around {placeName}.
+          <p className="flex items-start gap-1.5 text-sm leading-5 text-muted-foreground">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>Your search center is private and never shown to other users.</span>
           </p>
-        </div>
-
-        {geoError ? (
-          <p role="alert" className="text-sm font-medium text-destructive">
-            {geoError}
-          </p>
-        ) : null}
-
-        <p className="flex items-center gap-1.5 text-sm leading-[1.55] text-muted-foreground">
-          <ShieldCheck className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>Your search center is private and never shown to other users.</span>
-        </p>
+        </section>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm leading-[1.55] text-muted-foreground">
           Search for a commute area or use your current location.
@@ -665,12 +717,14 @@ export default function LocationRadiusPicker({
         </Button>
       </div>
 
-      <div role="search" className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <div className="space-y-2">
         <label
-          className="grid flex-1 gap-2 text-[0.9375rem] font-semibold leading-5 text-foreground"
+          className="block text-sm font-semibold leading-5 text-foreground"
           htmlFor={searchInputId}
         >
           Search city or area
+        </label>
+        <div role="search" className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
           <Input
             id={searchInputId}
             type="search"
@@ -679,19 +733,19 @@ export default function LocationRadiusPicker({
             onChange={(e) => setSearchTerm(e.target.value)}
             onKeyDown={handleSearchKeyDown}
             placeholder={city ? `e.g. ${city} or a neighbourhood` : 'e.g. Indiranagar, Bengaluru'}
-            className="w-full text-sm"
+            className="h-12 min-w-0 flex-1 rounded-control text-base"
             autoComplete="off"
           />
-        </label>
-        <Button
-          type="button"
-          disabled={searching}
-          onClick={handleSearch}
-          className="sm:w-auto"
-        >
-          <Search aria-hidden="true" />
-          {searching ? 'Searching...' : 'Search places'}
-        </Button>
+          <Button
+            type="button"
+            disabled={searching}
+            onClick={handleSearch}
+            className="min-h-[48px] w-full sm:w-auto"
+          >
+            <Search aria-hidden="true" />
+            {searching ? 'Searching...' : 'Search places'}
+          </Button>
+        </div>
       </div>
 
       {searchMessage ? (
@@ -732,28 +786,25 @@ export default function LocationRadiusPicker({
         </ul>
       ) : null}
 
-      <p className="flex items-center gap-1.5 text-sm leading-[1.55] text-muted-foreground">
-        <MapPin className="size-3.5 shrink-0 text-primary-text" aria-hidden="true" />
-        <span>
-          Commute anchor
-          {selectedPlaceLabel
-            ? ` · ${selectedPlaceLabel}`
-            : city
-              ? ` · ${city}`
-              : ''}
-        </span>
-      </p>
-
       {geoError ? (
         <p role="alert" className="text-sm font-medium text-destructive">
           {geoError}
         </p>
       ) : null}
 
+      <div className="rounded-inset bg-inset p-4">
+        <p className="text-xs font-medium text-muted-foreground">Selected commute anchor</p>
+        <p className="mt-1 flex items-start gap-1.5 break-words text-sm font-semibold leading-5 text-foreground">
+          <MapPin className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
+          <span>{selectedPlaceLabel || city || DEFAULT_CITY}</span>
+        </p>
+      </div>
+
       <LeafletMap
         previewLocation={{ lat: activeLat, lng: activeLng }}
         center={[activeLat, activeLng]}
         heightClass={mapHeightClass}
+        className="min-w-0"
         zoom={13}
       />
 

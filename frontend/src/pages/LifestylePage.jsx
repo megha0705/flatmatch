@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CalendarDays,
   Check,
+  CheckCircle2,
   Home,
   Lock,
   LogIn,
@@ -64,6 +65,17 @@ const SECTIONS = [
     icon: Users,
   },
 ];
+
+const DEAL_BREAKER_SECTION = {
+  sleepSchedule: 'daily-routine',
+  cleanliness: 'daily-routine',
+  workMode: 'daily-routine',
+  noiseLevel: 'daily-routine',
+  diet: 'food-social',
+  smoking: 'food-social',
+  drinking: 'food-social',
+  guests: 'food-social',
+};
 
 function MustHaveToggle({ fieldKey, label, dealBreakers, onToggle }) {
   const active = dealBreakers.includes(fieldKey);
@@ -162,7 +174,7 @@ function PreferenceChoices({
                   {optLabel}
                 </span>
                 {optDescription ? (
-                  <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
+                  <span className="mt-0.5 block text-sm leading-5 text-muted-foreground">
                     {optDescription}
                   </span>
                 ) : null}
@@ -175,18 +187,17 @@ function PreferenceChoices({
   );
 }
 
-function ScaleField({
-  label,
-  value,
-  scale,
-  onChange,
-  mustHaveControl,
-}) {
+function ScaleField({ label, value, scale, onChange, mustHaveControl }) {
   return (
     <div className="min-w-0 rounded-inset bg-inset p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[0.9375rem] font-semibold leading-5 text-foreground">{label}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[0.9375rem] font-semibold leading-5 text-foreground">{label}</p>
+            <span className="inline-flex min-h-[24px] items-center rounded-full bg-card px-2.5 text-xs font-semibold tabular-nums text-primary-text">
+              {value} / 5
+            </span>
+          </div>
           <p className="mt-1 text-sm leading-5 text-muted-foreground">{scale.labels[value]}</p>
         </div>
         {mustHaveControl}
@@ -216,9 +227,41 @@ function ScaleField({
           );
         })}
       </div>
-      <div className="mt-2 flex justify-between gap-3 text-xs text-muted-foreground">
+      <div className="mt-2 flex justify-between gap-3 text-sm leading-5 text-muted-foreground">
         <span>1: {scale.minLabel}</span>
         <span>5: {scale.maxLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+function SectionIntro({ section, status }) {
+  const Icon = section.icon;
+  return (
+    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-inset text-primary-text">
+          <Icon className="size-4" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold text-primary-text">Section {section.step}</p>
+            {status === 'completed' ? (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-success-foreground">
+                <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                Completed
+              </span>
+            ) : status === 'active' ? (
+              <span className="text-xs font-medium text-primary-text">Current step</span>
+            ) : (
+              <span className="text-xs font-medium text-muted-foreground">Upcoming</span>
+            )}
+          </div>
+          <h2 className="font-display text-xl font-semibold leading-7 text-foreground">
+            {section.title}
+          </h2>
+          <p className="mt-0.5 text-sm leading-5 text-muted-foreground">{section.description}</p>
+        </div>
       </div>
     </div>
   );
@@ -263,7 +306,14 @@ export default function RoomieLifestyleView({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [activeSection, setActiveSection] = useState(SECTIONS[0].id);
+  const [visitedSections, setVisitedSections] = useState(
+    () =>
+      new Set(
+        preferences ? SECTIONS.map((section) => section.id) : [SECTIONS[0].id]
+      )
+  );
   const sectionRefs = useRef({});
+  const savingRef = useRef(false);
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -283,6 +333,7 @@ export default function RoomieLifestyleView({
       setGenderPreference(preferences.genderPreference || 'ANY');
       setMoveInDate(preferences.moveInDate || '');
       setDealBreakers(Array.isArray(preferences.dealBreakers) ? preferences.dealBreakers : []);
+      setVisitedSections(new Set(SECTIONS.map((section) => section.id)));
     } else if (mode) {
       setLookingFor(mode);
     }
@@ -312,7 +363,7 @@ export default function RoomieLifestyleView({
 
   if (!isAuthenticated) {
     return (
-      <div>
+      <div className="max-w-[1120px]">
         <PageHeading
           eyebrow="The things that make a home"
           title="Your lifestyle & budget"
@@ -326,7 +377,7 @@ export default function RoomieLifestyleView({
           <p className="text-sm text-muted-foreground">
             Your answers power the server compatibility score and filter rooms within your budget.
           </p>
-          <Button onClick={onOpenAuth} className="min-h-[44px] rounded-lg">
+          <Button onClick={onOpenAuth} className="min-h-[44px] rounded-control">
             <LogIn aria-hidden="true" /> Sign in or sign up
           </Button>
         </Surface>
@@ -336,20 +387,35 @@ export default function RoomieLifestyleView({
 
   if (loading) {
     return (
-      <div>
+      <div className="max-w-[1120px]">
         <PageHeading
           eyebrow="The things that make a home"
           title="Your lifestyle & budget"
           description="Loading your saved preferences..."
         />
-        <Surface className="max-w-[720px] animate-pulse space-y-4 p-8">
-          <div className="h-6 w-48 rounded bg-muted" />
-          <div className="h-24 rounded-lg bg-muted" />
-          <div className="h-24 rounded-lg bg-muted" />
+        <Surface className="animate-pulse space-y-4 p-6 sm:p-8">
+          <div className="h-16 rounded-control bg-muted" />
+          <div className="h-28 rounded-control bg-muted" />
+          <div className="h-28 rounded-control bg-muted" />
         </Surface>
       </div>
     );
   }
+
+  const markVisited = (sectionId) => {
+    setVisitedSections((prev) => {
+      if (prev.has(sectionId)) return prev;
+      const next = new Set(prev);
+      next.add(sectionId);
+      return next;
+    });
+  };
+
+  const updateChoice = (setter, sectionId) => (value) => {
+    setter(value);
+    if (error) setError('');
+    markVisited(sectionId);
+  };
 
   const toggleDealBreaker = (key) => {
     setDealBreakers((prev) => {
@@ -357,9 +423,13 @@ export default function RoomieLifestyleView({
       if (prev.length >= 8) return prev;
       return [...prev, key];
     });
+    if (DEAL_BREAKER_SECTION[key]) {
+      markVisited(DEAL_BREAKER_SECTION[key]);
+    }
   };
 
   const jumpToSection = (id) => {
+    markVisited(id);
     setActiveSection(id);
     const el = sectionRefs.current[id];
     if (el) {
@@ -369,6 +439,7 @@ export default function RoomieLifestyleView({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving || savingRef.current) return;
     setError('');
 
     const minVal = Number(budgetMin);
@@ -395,6 +466,7 @@ export default function RoomieLifestyleView({
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const res = await savePreferences({
@@ -418,9 +490,60 @@ export default function RoomieLifestyleView({
     } catch (err) {
       setError(err?.message || 'Failed to save preferences.');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
+
+  const isSectionComplete = (id) => {
+    if (id === 'room-timing') {
+      return Boolean(lookingFor) && (!moveInDate || moveInDate >= todayStr);
+    }
+    if (id === 'budget') {
+      const minVal = Number(budgetMin);
+      const maxVal = Number(budgetMax);
+      return (
+        budgetMin !== '' &&
+        budgetMax !== '' &&
+        Number.isFinite(minVal) &&
+        Number.isFinite(maxVal) &&
+        minVal >= 0 &&
+        maxVal <= 1000000 &&
+        maxVal >= minVal
+      );
+    }
+    if (id === 'daily-routine') {
+      return Boolean(
+        sleepSchedule &&
+          workMode &&
+          cleanliness >= 1 &&
+          cleanliness <= 5 &&
+          noiseLevel >= 1 &&
+          noiseLevel <= 5
+      );
+    }
+    if (id === 'food-social') {
+      return Boolean(diet && smoking && drinking && guests && genderPreference);
+    }
+    return false;
+  };
+
+  const sectionStatus = (id) => {
+    if (activeSection === id) return 'active';
+    if (visitedSections.has(id) && isSectionComplete(id)) return 'completed';
+    return 'upcoming';
+  };
+
+  const activeIndex = Math.max(
+    0,
+    SECTIONS.findIndex((section) => section.id === activeSection)
+  );
+  const completedCount = SECTIONS.filter(
+    (section) =>
+      section.id !== activeSection &&
+      visitedSections.has(section.id) &&
+      isSectionComplete(section.id)
+  ).length;
 
   const selectedMustHaves = ELIGIBLE_DEAL_BREAKERS.filter((item) =>
     dealBreakers.includes(item.key)
@@ -428,14 +551,14 @@ export default function RoomieLifestyleView({
   const maxMustHavesReached = dealBreakers.length >= 8;
 
   return (
-    <div className="max-w-[720px]">
+    <div className="max-w-[1120px] pb-16 sm:pb-20">
       <PageHeading
         eyebrow="The things that make a home"
         title="Your lifestyle & budget"
         description="Your everyday habits help roomie suggest people who’ll feel right at home."
       />
 
-      <div className="mb-6 flex items-start gap-3 border-y border-border py-4">
+      <div className="mb-5 flex items-start gap-2.5 rounded-inset bg-inset p-3.5">
         <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-success-foreground" />
         <p className="text-sm leading-5 text-muted-foreground">
           Your answers are used to explain compatibility, not to judge it. Mark up to 8 items as
@@ -443,41 +566,81 @@ export default function RoomieLifestyleView({
         </p>
       </div>
 
-      <form className="grid min-w-0 gap-8" onSubmit={handleSubmit}>
-        <nav
-          aria-label="Preference sections"
-          className="-mx-4 min-w-0 max-w-[calc(100%+2rem)] border-y border-border bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:max-w-[calc(100%+3rem)] sm:px-6 lg:sticky lg:top-16 lg:z-20 lg:mx-0 lg:max-w-none lg:rounded-control lg:border"
-        >
-          <div className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {SECTIONS.map((section) => {
-              const active = activeSection === section.id;
-              return (
-                <button
-                  key={section.id}
-                  type="button"
-                  aria-current={active ? 'true' : undefined}
-                  onClick={() => jumpToSection(section.id)}
-                  className={cn(
-                    'inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                    active
-                      ? 'bg-primary-tint text-primary-text'
-                      : 'text-muted-foreground hover:bg-inset hover:text-foreground'
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'grid size-6 place-items-center rounded-full text-xs font-bold tabular-nums',
-                      active ? 'bg-primary text-primary-foreground' : 'bg-inset text-muted-foreground'
-                    )}
-                    aria-hidden="true"
-                  >
-                    {section.step}
-                  </span>
-                  {section.title}
-                </button>
-              );
-            })}
-          </div>
+      <form className="grid min-w-0 gap-5" onSubmit={handleSubmit}>
+        <nav aria-label="Preference sections" className="min-w-0 lg:sticky lg:top-16 lg:z-20">
+          <Surface className="p-2">
+            <div className="mb-1.5 flex items-center justify-between gap-2 px-2 pt-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                Step {activeIndex + 1} of {SECTIONS.length}
+              </p>
+              <p className="text-xs font-medium text-muted-foreground">
+                {completedCount} of {SECTIONS.length} done
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+                {SECTIONS.map((section) => {
+                  const status = sectionStatus(section.id);
+                  const isActive = status === 'active';
+                  const isCompleted = status === 'completed';
+                  return (
+                    <button
+                      key={section.id}
+                      type="button"
+                      aria-current={isActive ? 'step' : undefined}
+                      onClick={() => jumpToSection(section.id)}
+                      className={cn(
+                        'flex min-h-[52px] w-full min-w-0 items-center gap-2 rounded-control border px-2.5 py-1.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                        isActive
+                          ? 'border-primary bg-primary-tint'
+                          : isCompleted
+                            ? 'border-success-foreground/20 bg-card hover:bg-inset'
+                            : 'border-line/70 bg-card hover:border-line hover:bg-inset'
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums',
+                          isActive
+                            ? 'bg-primary text-primary-foreground'
+                            : isCompleted
+                              ? 'bg-success text-success-foreground'
+                              : 'bg-inset text-muted-foreground'
+                        )}
+                        aria-hidden="true"
+                      >
+                        {isCompleted ? <Check className="size-4" /> : section.step}
+                      </span>
+                      <span className="min-w-0">
+                        <span
+                          className={cn(
+                            'block text-sm font-semibold leading-5',
+                            isActive ? 'text-primary-text' : 'text-foreground'
+                          )}
+                        >
+                          {section.title}
+                        </span>
+                        <span
+                          className={cn(
+                            'block text-xs leading-4',
+                            isCompleted
+                              ? 'text-success-foreground'
+                              : isActive
+                                ? 'text-primary-text'
+                                : 'text-muted-foreground'
+                          )}
+                        >
+                          {isActive
+                            ? 'Current step'
+                            : isCompleted
+                              ? 'Completed'
+                              : 'Upcoming'}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+          </Surface>
         </nav>
 
         <section
@@ -485,37 +648,43 @@ export default function RoomieLifestyleView({
           ref={(el) => {
             sectionRefs.current['room-timing'] = el;
           }}
-          className="scroll-mt-32 border-t border-border pt-6 first:border-t-0 first:pt-0"
+          className="scroll-mt-32 lg:scroll-mt-36"
         >
-          <SectionIntro section={SECTIONS[0]} />
-          <div className="grid gap-6">
-            <PreferenceChoices
-              label="What are you looking for?"
-              value={lookingFor}
-              options={LOOKING_FOR_OPTIONS}
-              onChange={setLookingFor}
-            />
-            <label
-              className="grid max-w-xs gap-2 text-sm font-semibold text-foreground"
-              htmlFor="pref-movein"
-            >
-              <span className="flex items-center gap-2">
-                <CalendarDays className="size-4 text-primary-text" aria-hidden="true" />
-                Target move-in date (optional)
-              </span>
-              <Input
-                id="pref-movein"
-                type="date"
-                min={todayStr}
-                value={moveInDate}
-                onChange={(e) => setMoveInDate(e.target.value)}
-                className="h-11 max-w-xs rounded-lg"
+          <Surface className="p-5 sm:p-6">
+            <SectionIntro section={SECTIONS[0]} status={sectionStatus('room-timing')} />
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start">
+              <PreferenceChoices
+                label="What are you looking for?"
+                value={lookingFor}
+                options={LOOKING_FOR_OPTIONS}
+                onChange={updateChoice(setLookingFor, 'room-timing')}
               />
-              <span className="text-xs font-normal leading-5 text-muted-foreground">
-                Leave blank if your move-in timing is flexible.
-              </span>
-            </label>
-          </div>
+              <label
+                className="grid gap-2 text-sm font-semibold text-foreground"
+                htmlFor="pref-movein"
+              >
+                <span className="flex items-center gap-2">
+                  <CalendarDays className="size-4 text-primary-text" aria-hidden="true" />
+                  Target move-in date (optional)
+                </span>
+                <Input
+                  id="pref-movein"
+                  type="date"
+                  min={todayStr}
+                  value={moveInDate}
+                  onChange={(e) => {
+                    setMoveInDate(e.target.value);
+                    if (error) setError('');
+                    markVisited('room-timing');
+                  }}
+                  className="h-11 rounded-control"
+                />
+                <span className="text-sm font-normal leading-5 text-muted-foreground">
+                  Leave blank if your move-in timing is flexible.
+                </span>
+              </label>
+            </div>
+          </Surface>
         </section>
 
         <section
@@ -523,47 +692,57 @@ export default function RoomieLifestyleView({
           ref={(el) => {
             sectionRefs.current.budget = el;
           }}
-          className="scroll-mt-32 border-t border-border pt-6"
+          className="scroll-mt-32 lg:scroll-mt-36"
         >
-          <SectionIntro section={SECTIONS[1]} />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-2 text-sm font-medium" htmlFor="budget-min">
-              Minimum (₹ / month)
-              <Input
-                className="h-11 rounded-lg tabular-nums"
-                id="budget-min"
-                min="0"
-                max="1000000"
-                required
-                onChange={(e) => setBudgetMin(e.target.value)}
-                type="number"
-                value={budgetMin}
-              />
-            </label>
-            <label className="grid gap-2 text-sm font-medium" htmlFor="budget-max">
-              Maximum (₹ / month)
-              <Input
-                className="h-11 rounded-lg tabular-nums"
-                id="budget-max"
-                min="0"
-                max="1000000"
-                required
-                onChange={(e) => setBudgetMax(e.target.value)}
-                type="number"
-                value={budgetMax}
-              />
-            </label>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-inset bg-inset p-4">
-            <span className="text-sm text-muted-foreground">Monthly range</span>
-            <span className="font-display text-lg font-semibold tabular-nums text-foreground">
-              {formatBudgetRange(budgetMin || 0, budgetMax || 0)}
-            </span>
-          </div>
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            Per person, per month in Indian rupees. Budget-filtered room recommendations use this
-            range.
-          </p>
+          <Surface className="p-5 sm:p-6">
+            <SectionIntro section={SECTIONS[1]} status={sectionStatus('budget')} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-2 text-sm font-medium" htmlFor="budget-min">
+                Minimum (₹ / month)
+                <Input
+                  className="h-11 rounded-control tabular-nums"
+                  id="budget-min"
+                  min="0"
+                  max="1000000"
+                  required
+                  onChange={(e) => {
+                    setBudgetMin(e.target.value);
+                    if (error) setError('');
+                    markVisited('budget');
+                  }}
+                  type="number"
+                  value={budgetMin}
+                />
+              </label>
+              <label className="grid gap-2 text-sm font-medium" htmlFor="budget-max">
+                Maximum (₹ / month)
+                <Input
+                  className="h-11 rounded-control tabular-nums"
+                  id="budget-max"
+                  min="0"
+                  max="1000000"
+                  required
+                  onChange={(e) => {
+                    setBudgetMax(e.target.value);
+                    if (error) setError('');
+                    markVisited('budget');
+                  }}
+                  type="number"
+                  value={budgetMax}
+                />
+              </label>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-inset bg-inset p-4">
+              <span className="text-sm text-muted-foreground">Monthly range</span>
+              <span className="font-display text-lg font-semibold tabular-nums text-foreground">
+                {formatBudgetRange(budgetMin || 0, budgetMax || 0)}
+              </span>
+            </div>
+            <p className="mt-2 text-sm leading-5 text-muted-foreground">
+              Per person, per month in Indian rupees. Budget-filtered room recommendations use this
+              range.
+            </p>
+          </Surface>
         </section>
 
         <section
@@ -571,73 +750,75 @@ export default function RoomieLifestyleView({
           ref={(el) => {
             sectionRefs.current['daily-routine'] = el;
           }}
-          className="scroll-mt-32 border-t border-border pt-6"
+          className="scroll-mt-32 lg:scroll-mt-36"
         >
-          <SectionIntro section={SECTIONS[2]} />
-          <div className="grid gap-5">
-            <PreferenceChoices
-              label="Sleep schedule"
-              value={sleepSchedule}
-              options={SLEEP_SCHEDULE_OPTIONS}
-              onChange={setSleepSchedule}
-              columns="sm:grid-cols-3"
-              headerAction={
-                <MustHaveToggle
-                  fieldKey="sleepSchedule"
-                  label="sleep schedule"
-                  dealBreakers={dealBreakers}
-                  onToggle={toggleDealBreaker}
-                />
-              }
-            />
-
-            <PreferenceChoices
-              label="Work mode"
-              value={workMode}
-              options={WORK_MODE_OPTIONS}
-              onChange={setWorkMode}
-              columns="sm:grid-cols-3"
-              headerAction={
-                <MustHaveToggle
-                  fieldKey="workMode"
-                  label="work mode"
-                  dealBreakers={dealBreakers}
-                  onToggle={toggleDealBreaker}
-                />
-              }
-            />
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <ScaleField
-                label="Cleanliness (1–5)"
-                value={cleanliness}
-                scale={CLEANLINESS_SCALE}
-                onChange={setCleanliness}
-                mustHaveControl={
+          <Surface className="p-5 sm:p-6">
+            <SectionIntro section={SECTIONS[2]} status={sectionStatus('daily-routine')} />
+            <div className="grid gap-6">
+              <PreferenceChoices
+                label="Sleep schedule"
+                value={sleepSchedule}
+                options={SLEEP_SCHEDULE_OPTIONS}
+                onChange={updateChoice(setSleepSchedule, 'daily-routine')}
+                columns="sm:grid-cols-3"
+                headerAction={
                   <MustHaveToggle
-                    fieldKey="cleanliness"
-                    label="cleanliness"
+                    fieldKey="sleepSchedule"
+                    label="sleep schedule"
                     dealBreakers={dealBreakers}
                     onToggle={toggleDealBreaker}
                   />
                 }
               />
-              <ScaleField
-                label="Noise tolerance (1–5)"
-                value={noiseLevel}
-                scale={NOISE_LEVEL_SCALE}
-                onChange={setNoiseLevel}
-                mustHaveControl={
+
+              <PreferenceChoices
+                label="Work mode"
+                value={workMode}
+                options={WORK_MODE_OPTIONS}
+                onChange={updateChoice(setWorkMode, 'daily-routine')}
+                columns="sm:grid-cols-3"
+                headerAction={
                   <MustHaveToggle
-                    fieldKey="noiseLevel"
-                    label="noise tolerance"
+                    fieldKey="workMode"
+                    label="work mode"
                     dealBreakers={dealBreakers}
                     onToggle={toggleDealBreaker}
                   />
                 }
               />
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <ScaleField
+                  label="Cleanliness (1–5)"
+                  value={cleanliness}
+                  scale={CLEANLINESS_SCALE}
+                  onChange={updateChoice(setCleanliness, 'daily-routine')}
+                  mustHaveControl={
+                    <MustHaveToggle
+                      fieldKey="cleanliness"
+                      label="cleanliness"
+                      dealBreakers={dealBreakers}
+                      onToggle={toggleDealBreaker}
+                    />
+                  }
+                />
+                <ScaleField
+                  label="Noise tolerance (1–5)"
+                  value={noiseLevel}
+                  scale={NOISE_LEVEL_SCALE}
+                  onChange={updateChoice(setNoiseLevel, 'daily-routine')}
+                  mustHaveControl={
+                    <MustHaveToggle
+                      fieldKey="noiseLevel"
+                      label="noise tolerance"
+                      dealBreakers={dealBreakers}
+                      onToggle={toggleDealBreaker}
+                    />
+                  }
+                />
+              </div>
             </div>
-          </div>
+          </Surface>
         </section>
 
         <section
@@ -645,81 +826,83 @@ export default function RoomieLifestyleView({
           ref={(el) => {
             sectionRefs.current['food-social'] = el;
           }}
-          className="scroll-mt-32 border-t border-border pt-6"
+          className="scroll-mt-32 lg:scroll-mt-36"
         >
-          <SectionIntro section={SECTIONS[3]} />
-          <div className="grid gap-5">
-            <div className="grid gap-5 sm:grid-cols-2">
+          <Surface className="p-5 sm:p-6">
+            <SectionIntro section={SECTIONS[3]} status={sectionStatus('food-social')} />
+            <div className="grid gap-6">
+              <div className="grid gap-6 lg:grid-cols-2">
+                <PreferenceChoices
+                  label="Food at home"
+                  value={diet}
+                  options={DIET_OPTIONS}
+                  onChange={updateChoice(setDiet, 'food-social')}
+                  headerAction={
+                    <MustHaveToggle
+                      fieldKey="diet"
+                      label="food at home"
+                      dealBreakers={dealBreakers}
+                      onToggle={toggleDealBreaker}
+                    />
+                  }
+                />
+                <PreferenceChoices
+                  label="Smoking"
+                  value={smoking}
+                  options={SMOKING_OPTIONS}
+                  onChange={updateChoice(setSmoking, 'food-social')}
+                  headerAction={
+                    <MustHaveToggle
+                      fieldKey="smoking"
+                      label="smoking"
+                      dealBreakers={dealBreakers}
+                      onToggle={toggleDealBreaker}
+                    />
+                  }
+                />
+                <PreferenceChoices
+                  label="Drinking"
+                  value={drinking}
+                  options={DRINKING_OPTIONS}
+                  onChange={updateChoice(setDrinking, 'food-social')}
+                  headerAction={
+                    <MustHaveToggle
+                      fieldKey="drinking"
+                      label="drinking"
+                      dealBreakers={dealBreakers}
+                      onToggle={toggleDealBreaker}
+                    />
+                  }
+                />
+                <PreferenceChoices
+                  label="Guests at home"
+                  value={guests}
+                  options={GUESTS_OPTIONS}
+                  onChange={updateChoice(setGuests, 'food-social')}
+                  headerAction={
+                    <MustHaveToggle
+                      fieldKey="guests"
+                      label="guests at home"
+                      dealBreakers={dealBreakers}
+                      onToggle={toggleDealBreaker}
+                    />
+                  }
+                />
+              </div>
+
               <PreferenceChoices
-                label="Food at home"
-                value={diet}
-                options={DIET_OPTIONS}
-                onChange={setDiet}
-                headerAction={
-                  <MustHaveToggle
-                    fieldKey="diet"
-                    label="food at home"
-                    dealBreakers={dealBreakers}
-                    onToggle={toggleDealBreaker}
-                  />
-                }
-              />
-              <PreferenceChoices
-                label="Smoking"
-                value={smoking}
-                options={SMOKING_OPTIONS}
-                onChange={setSmoking}
-                headerAction={
-                  <MustHaveToggle
-                    fieldKey="smoking"
-                    label="smoking"
-                    dealBreakers={dealBreakers}
-                    onToggle={toggleDealBreaker}
-                  />
-                }
-              />
-              <PreferenceChoices
-                label="Drinking"
-                value={drinking}
-                options={DRINKING_OPTIONS}
-                onChange={setDrinking}
-                headerAction={
-                  <MustHaveToggle
-                    fieldKey="drinking"
-                    label="drinking"
-                    dealBreakers={dealBreakers}
-                    onToggle={toggleDealBreaker}
-                  />
-                }
-              />
-              <PreferenceChoices
-                label="Guests at home"
-                value={guests}
-                options={GUESTS_OPTIONS}
-                onChange={setGuests}
-                headerAction={
-                  <MustHaveToggle
-                    fieldKey="guests"
-                    label="guests at home"
-                    dealBreakers={dealBreakers}
-                    onToggle={toggleDealBreaker}
-                  />
-                }
+                label="Flatmate gender preference"
+                description="Shown as a preference, never used to infer anything about you."
+                value={genderPreference}
+                options={GENDER_PREFERENCE_OPTIONS}
+                onChange={updateChoice(setGenderPreference, 'food-social')}
+                columns="sm:grid-cols-2 lg:grid-cols-4"
               />
             </div>
-
-            <PreferenceChoices
-              label="Flatmate gender preference"
-              description="Shown as a preference, never used to infer anything about you."
-              value={genderPreference}
-              options={GENDER_PREFERENCE_OPTIONS}
-              onChange={setGenderPreference}
-              columns="sm:grid-cols-2"
-            />
-          </div>
+          </Surface>
         </section>
 
-        <section className="border-t border-border pt-6">
+        <Surface className="p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="font-display text-xl font-semibold leading-7 text-foreground">
@@ -757,7 +940,7 @@ export default function RoomieLifestyleView({
           )}
 
           {dealBreakers.length > 3 ? (
-            <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm leading-5 text-amber-900">
+            <div className="mt-4 flex items-start gap-2 rounded-inset border border-warning-foreground/25 bg-warning p-3 text-sm leading-5 text-warning-foreground">
               <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>
                 You have {dealBreakers.length} must-haves selected (
@@ -768,64 +951,45 @@ export default function RoomieLifestyleView({
           ) : null}
 
           {maxMustHavesReached ? (
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">
+            <p className="mt-3 text-sm leading-5 text-muted-foreground">
               Limit of 8 must-haves reached. Remove one to mark another preference.
             </p>
           ) : null}
-        </section>
+        </Surface>
 
-        {error ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        ) : null}
-
-        <div className="sticky bottom-0 z-10 -mx-4 min-w-0 max-w-[calc(100%+2rem)] border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:max-w-[calc(100%+3rem)] sm:px-6 lg:mx-0 lg:max-w-none lg:rounded-control lg:border">
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="hidden text-xs leading-5 text-muted-foreground sm:block">
-              Saved to your account. Must-haves are used as strict filters when matching.
-            </p>
-            <Button
-              type="submit"
-              disabled={saving}
-              className="min-h-[48px] w-full rounded-lg sm:w-auto"
-            >
-              {saving ? (
-                <>
-                  <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
-                  Saving preferences...
-                </>
-              ) : (
-                <>
-                  Save preferences <Check aria-hidden="true" />
-                </>
-              )}
-            </Button>
+        <div className="sticky bottom-2 z-20 flex justify-end sm:bottom-3">
+          <div className="w-full rounded-card border border-line bg-card/95 p-2.5 shadow-elevation backdrop-blur sm:w-auto sm:max-w-[560px]">
+            {error ? (
+              <div
+                role="alert"
+                className="mb-2.5 flex items-start gap-2 rounded-control border border-destructive/30 bg-destructive-soft p-2.5 text-sm leading-5 text-destructive"
+              >
+                <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            ) : null}
+            <div className="flex items-center justify-end">
+              <Button
+                type="submit"
+                disabled={saving}
+                aria-busy={saving || undefined}
+                className="min-h-[44px] w-full rounded-control sm:w-auto"
+              >
+                {saving ? (
+                  <>
+                    <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
+                    Saving preferences...
+                  </>
+                ) : (
+                  <>
+                    Save preferences <Check aria-hidden="true" />
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
         </div>
       </form>
-    </div>
-  );
-}
-
-function SectionIntro({ section }) {
-  const Icon = section.icon;
-  return (
-    <div className="mb-4 flex items-start gap-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-inset text-primary-text">
-        <Icon className="size-4" aria-hidden="true" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-xs font-semibold text-primary-text">Section {section.step}</p>
-        <h2 className="font-display text-xl font-semibold leading-7 text-foreground">
-          {section.title}
-        </h2>
-        <p className="mt-0.5 text-sm leading-5 text-muted-foreground">{section.description}</p>
-      </div>
     </div>
   );
 }

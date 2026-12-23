@@ -102,13 +102,24 @@ export default function LeafletMap({
     mapRef.current = map;
     layerGroupRef.current = layerGroup;
 
-    // Ensure tiles render properly after container transitions / modal opens
+    // Ensure tiles render properly after container transitions / responsive resizes
     const resizeTimer = setTimeout(() => {
       map.invalidateSize();
     }, 150);
 
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        if (mapRef.current) {
+          mapRef.current.invalidateSize();
+        }
+      });
+      resizeObserver.observe(containerRef.current);
+    }
+
     return () => {
       clearTimeout(resizeTimer);
+      resizeObserver?.disconnect();
       // Leaflet schedules a zoom-transition timeout that can fire after the map
       // is removed. Clear the flag so the pending callback exits safely.
       map._animatingZoom = false;
