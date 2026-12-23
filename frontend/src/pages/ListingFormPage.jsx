@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import {
-  AlertCircle,
   ArrowRight,
   BedDouble,
   Check,
   MapPin,
-  RefreshCw,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -16,6 +14,7 @@ import {
   updateListing,
 } from '../api/listings';
 import LocationRadiusPicker from '../components/common/LocationRadiusPicker';
+import { InlineNotice } from '../components/common/Feedback';
 import { ChoiceGroup, PageHeading, SectionHeading } from '../components/common/SharedUI';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -223,31 +222,21 @@ export default function ListingFormPage({
   };
 
   return (
-    <div>
+    <div className="max-w-[720px]">
       <PageHeading
-        eyebrow="A good home, shared well"
         title={isEditing ? 'Edit room listing' : 'Create a room listing'}
         description="Set clear expectations so the right people know what to expect."
       />
 
       <form className="grid gap-7" onSubmit={handleSubmit}>
-        {error ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        ) : null}
+        {error ? <InlineNotice tone="danger">{error}</InlineNotice> : null}
 
         <section>
           <SectionHeading title="The room" />
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-2 text-sm font-medium sm:col-span-2" htmlFor="listing-title">
+            <label className="type-label grid gap-2 text-foreground sm:col-span-2" htmlFor="listing-title">
               Listing title *
               <Input
-                className="h-11 rounded-lg"
                 id="listing-title"
                 maxLength={120}
                 onChange={(e) => setTitle(e.target.value)}
@@ -257,10 +246,9 @@ export default function ListingFormPage({
               />
             </label>
 
-            <label className="grid gap-2 text-sm font-medium" htmlFor="listing-city">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="listing-city">
               City *
               <Input
-                className="h-11 rounded-lg"
                 id="listing-city"
                 maxLength={80}
                 onChange={(e) => {
@@ -273,10 +261,9 @@ export default function ListingFormPage({
               />
             </label>
 
-            <label className="grid gap-2 text-sm font-medium" htmlFor="listing-locality">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="listing-locality">
               Neighbourhood / Locality *
               <Input
-                className="h-11 rounded-lg"
                 id="listing-locality"
                 maxLength={120}
                 onChange={(e) => setLocality(e.target.value)}
@@ -286,10 +273,9 @@ export default function ListingFormPage({
               />
             </label>
 
-            <label className="grid gap-2 text-sm font-medium sm:col-span-2" htmlFor="listing-hint">
+            <label className="type-label grid gap-2 text-foreground sm:col-span-2" htmlFor="listing-hint">
               Landmark or transit hint (optional)
               <Input
-                className="h-11 rounded-lg"
                 id="listing-hint"
                 maxLength={200}
                 onChange={(e) => setAddressHint(e.target.value)}
@@ -298,10 +284,9 @@ export default function ListingFormPage({
               />
             </label>
 
-            <label className="grid gap-2 text-sm font-medium" htmlFor="listing-rent">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="listing-rent">
               Monthly rent per person (₹) *
               <Input
-                className="h-11 rounded-lg"
                 id="listing-rent"
                 min="1"
                 max="1000000"
@@ -313,10 +298,9 @@ export default function ListingFormPage({
               />
             </label>
 
-            <label className="grid gap-2 text-sm font-medium" htmlFor="listing-deposit">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="listing-deposit">
               Security deposit (₹)
               <Input
-                className="h-11 rounded-lg"
                 id="listing-deposit"
                 min="0"
                 max="10000000"
@@ -327,10 +311,9 @@ export default function ListingFormPage({
               />
             </label>
 
-            <label className="grid gap-2 text-sm font-medium" htmlFor="listing-movein">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="listing-movein">
               Available from *
               <Input
-                className="h-11 rounded-lg"
                 id="listing-movein"
                 type="date"
                 min={isEditing ? undefined : todayStr}
@@ -341,7 +324,7 @@ export default function ListingFormPage({
             </label>
 
             <div className="grid grid-cols-2 gap-3">
-              <label className="grid gap-2 text-sm font-medium" htmlFor="listing-flatmates">
+              <label className="type-label grid gap-2 text-foreground" htmlFor="listing-flatmates">
                 Current flatmates
                 <Input
                   id="listing-flatmates"
@@ -350,10 +333,10 @@ export default function ListingFormPage({
                   max="20"
                   value={currentFlatmates}
                   onChange={(e) => setCurrentFlatmates(e.target.value)}
-                  className="h-11 rounded-lg"
+                  
                 />
               </label>
-              <label className="grid gap-2 text-sm font-medium" htmlFor="listing-spots">
+              <label className="type-label grid gap-2 text-foreground" htmlFor="listing-spots">
                 Spots open *
                 <Input
                   id="listing-spots"
@@ -363,13 +346,13 @@ export default function ListingFormPage({
                   required
                   value={spotsAvailable}
                   onChange={(e) => setSpotsAvailable(e.target.value)}
-                  className="h-11 rounded-lg"
+                  
                 />
               </label>
             </div>
           </div>
 
-          <div className="mt-5 rounded-lg border border-border bg-muted/30 p-4 space-y-3">
+          <div className="mt-5 space-y-3 rounded-control border border-line bg-inset p-4">
             <div className="flex items-center gap-2 text-sm">
               <MapPin className="size-4 text-primary" aria-hidden="true" />
               <span className="font-semibold text-foreground">Pin your flat</span>
@@ -389,7 +372,7 @@ export default function ListingFormPage({
           </div>
         </section>
 
-        <section className="grid gap-6 border-t border-border pt-6 sm:grid-cols-3">
+        <section className="grid gap-6 border-t border-line pt-6 sm:grid-cols-3">
           <ChoiceGroup
             label="Room type"
             value={roomType}
@@ -410,7 +393,7 @@ export default function ListingFormPage({
           />
         </section>
 
-        <section className="border-t border-border pt-6 space-y-5">
+        <section className="border-t border-line pt-6 space-y-5">
           <div>
             <p className="mb-3 text-sm font-semibold text-foreground">Amenities</p>
             <div className="flex flex-wrap gap-2">
@@ -423,7 +406,7 @@ export default function ListingFormPage({
                     aria-pressed={selected}
                     onClick={() => toggleAmenity(item)}
                     variant={selected ? 'secondary' : 'outline'}
-                    className="min-h-[38px] rounded-full px-3 text-xs"
+                    className="min-h-[44px] rounded-full px-3 text-sm"
                   >
                     {selected ? <Check aria-hidden="true" className="size-3.5" /> : null}
                     {item}
@@ -435,9 +418,9 @@ export default function ListingFormPage({
 
           <div>
             <p className="mb-2 text-sm font-semibold text-foreground">
-              Photos (up to 10 · JPEG, PNG, WebP · max 5 MB each)
+              Photos (up to 10, JPEG, PNG or WebP, max 5 MB each)
             </p>
-            <div className="rounded-lg border border-dashed border-border p-4 text-center">
+            <div className="rounded-control border border-dashed border-line-strong p-4 text-center">
               <input
                 type="file"
                 id="roomie-listing-photos"
@@ -448,29 +431,29 @@ export default function ListingFormPage({
               />
               <label
                 htmlFor="roomie-listing-photos"
-                className="inline-flex cursor-pointer flex-col items-center gap-2 py-2"
+                className="inline-flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-2 py-2"
               >
-                <div className="grid size-10 place-items-center rounded-full bg-primary/10 text-primary">
+                <div className="grid size-10 place-items-center rounded-full bg-primary-tint text-primary-text">
                   <Upload className="size-5" aria-hidden="true" />
                 </div>
-                <span className="text-xs font-semibold text-foreground">
+                <span className="text-sm font-semibold text-foreground">
                   Click to add room photos
                 </span>
               </label>
 
               {(existingPhotos.length > 0 || photoPreviews.length > 0) ? (
-                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 sm:grid-cols-4">
+                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 sm:grid-cols-4">
                   {existingPhotos.map((photo) => (
                     <div
                       key={photo.id}
-                      className="relative aspect-video overflow-hidden rounded-lg bg-muted"
+                      className="relative aspect-video overflow-hidden rounded-inset bg-muted"
                     >
-                      <img src={photo.url} alt="Listing photo" className="h-full w-full object-cover" />
+                      <img src={photo.url} alt="Listing photo" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       <button
                         type="button"
                         onClick={() => handleRemoveExistingPhoto(photo.id)}
                         aria-label="Remove existing photo"
-                        className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-black/70 text-white hover:bg-destructive"
+                        className="absolute right-2 top-2 grid size-11 place-items-center rounded-full bg-foreground/70 text-card transition-colors hover:bg-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -479,9 +462,9 @@ export default function ListingFormPage({
                   {photoPreviews.map((url, idx) => (
                     <div
                       key={url}
-                      className="relative aspect-video overflow-hidden rounded-lg bg-muted"
+                      className="relative aspect-video overflow-hidden rounded-inset bg-muted"
                     >
-                      <img src={url} alt={`New photo ${idx + 1}`} className="h-full w-full object-cover" />
+                      <img src={url} alt={`New photo ${idx + 1}`} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       <button
                         type="button"
                         onClick={() => {
@@ -489,7 +472,7 @@ export default function ListingFormPage({
                           setPhotoPreviews((prev) => prev.filter((_, i) => i !== idx));
                         }}
                         aria-label="Remove pending photo"
-                        className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-black/70 text-white hover:bg-destructive"
+                        className="absolute right-2 top-2 grid size-11 place-items-center rounded-full bg-foreground/70 text-card transition-colors hover:bg-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -500,7 +483,7 @@ export default function ListingFormPage({
             </div>
           </div>
 
-          <label className="grid gap-2 text-sm font-medium" htmlFor="listing-description">
+          <label className="type-label grid gap-2 text-foreground" htmlFor="listing-description">
             House notes &amp; description (optional)
             <Textarea
               id="listing-description"
@@ -508,34 +491,24 @@ export default function ListingFormPage({
               rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Share what makes the home work well, flatmate vibes, or neighbourhood details..."
-              className="rounded-lg"
+              placeholder="Share what makes the home work well, flatmate vibes, or neighbourhood details…"
+              className="rounded-control"
             />
           </label>
         </section>
 
-        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onCancel}
-            className="min-h-[44px] rounded-lg"
-          >
+        <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-5">
+          <Button type="button" variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" disabled={saving} className="min-h-[44px] rounded-lg">
-            {saving ? (
-              <>
-                <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
-                {isEditing ? 'Saving changes...' : 'Publishing...'}
-              </>
-            ) : (
-              <>
-                <BedDouble aria-hidden="true" />
-                {isEditing ? 'Save changes' : 'Publish listing'}
-                <ArrowRight aria-hidden="true" />
-              </>
-            )}
+          <Button
+            type="submit"
+            loading={saving}
+            loadingText={isEditing ? 'Saving changes…' : 'Publishing…'}
+          >
+            <BedDouble aria-hidden="true" />
+            {isEditing ? 'Save changes' : 'Publish listing'}
+            <ArrowRight aria-hidden="true" />
           </Button>
         </div>
       </form>

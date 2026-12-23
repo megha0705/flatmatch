@@ -101,7 +101,7 @@ export function Dialog({ open, onOpenChange, children }) {
     <DialogContext.Provider value={{ close, titleId, descriptionId }}>
       <div
         ref={overlayRef}
-        className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-foreground/45 p-4 animate-overlay-in sm:p-6"
+        className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-foreground/45 p-0 animate-overlay-in sm:items-center sm:p-6"
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) close();
         }}
@@ -126,7 +126,7 @@ export function DialogContent({ className, children, onClose, hideClose = false,
       aria-describedby={context?.descriptionId}
       tabIndex={-1}
       className={cn(
-        'relative z-50 my-auto grid w-full max-w-lg gap-5 rounded-modal border border-line bg-card p-5 text-card-foreground shadow-modal outline-none animate-panel-in sm:p-7',
+        'relative z-50 my-0 grid max-h-[92dvh] w-full max-w-lg gap-5 overflow-y-auto rounded-t-modal border border-line bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-card-foreground shadow-modal outline-none animate-panel-in sm:my-auto sm:max-h-none sm:overflow-visible sm:rounded-modal sm:p-7',
         className
       )}
       {...props}

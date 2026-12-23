@@ -226,7 +226,7 @@ export function SidebarNavigation({
                   )}
                 >
                   <p
-                    className="mb-2 px-3 text-xs font-medium leading-[1.125rem] text-muted-foreground"
+                    className="mb-2 px-3 text-sm font-medium leading-5 text-muted-foreground"
                     id={labelId}
                   >
                     {group.label}

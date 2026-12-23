@@ -17,30 +17,30 @@ function createPricePinIcon(label, isSelected = false) {
   const bg = isSelected ? '#A63A20' : '#DE5737';
   return L.divIcon({
     className: 'roomie-leaflet-pin',
-    html: `<div style="display:inline-flex;align-items:center;justify-content:center;background:${bg};color:#fff;font-family:'DM Sans',system-ui,sans-serif;font-weight:600;font-size:11px;line-height:1;padding:6px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 4px 12px rgba(33,27,23,0.22);white-space:nowrap;">${escapeHtml(label)}</div>`,
-    iconSize: [72, 28],
-    iconAnchor: [36, 14],
-    popupAnchor: [0, -14],
+    html: `<div style="display:flex;align-items:center;justify-content:center;width:100%;height:44px;"><div style="display:inline-flex;align-items:center;justify-content:center;background:${bg};color:#fff;font-family:'DM Sans',system-ui,sans-serif;font-weight:600;font-size:12px;line-height:1;padding:6px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 4px 12px rgba(33,27,23,0.22);white-space:nowrap;">${escapeHtml(label)}</div></div>`,
+    iconSize: [72, 44],
+    iconAnchor: [36, 22],
+    popupAnchor: [0, -20],
   });
 }
 
 function createWorkPinIcon(label = 'Work / College') {
   return L.divIcon({
     className: 'roomie-leaflet-work-pin',
-    html: `<div title="${escapeHtml(label)}" style="display:inline-flex;align-items:center;justify-content:center;background:#211B17;color:#fff;font-family:'DM Sans',system-ui,sans-serif;font-weight:600;font-size:11px;line-height:1;padding:6px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 4px 12px rgba(33,27,23,0.22);white-space:nowrap;">${escapeHtml(label)}</div>`,
-    iconSize: [110, 28],
-    iconAnchor: [55, 14],
-    popupAnchor: [0, -14],
+    html: `<div style="display:flex;align-items:center;justify-content:center;width:100%;height:44px;"><div title="${escapeHtml(label)}" style="display:inline-flex;align-items:center;justify-content:center;background:#211B17;color:#fff;font-family:'DM Sans',system-ui,sans-serif;font-weight:600;font-size:12px;line-height:1;padding:6px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 4px 12px rgba(33,27,23,0.22);white-space:nowrap;">${escapeHtml(label)}</div></div>`,
+    iconSize: [110, 44],
+    iconAnchor: [55, 22],
+    popupAnchor: [0, -20],
   });
 }
 
 function createPickerPinIcon() {
   return L.divIcon({
     className: 'roomie-leaflet-picker-pin',
-    html: `<div style="width:22px;height:22px;border-radius:9999px;background:#DE5737;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.3);"></div>`,
-    iconSize: [22, 22],
-    iconAnchor: [11, 11],
-    popupAnchor: [0, -12],
+    html: `<div style="display:flex;align-items:center;justify-content:center;width:100%;height:44px;"><div style="width:22px;height:22px;border-radius:9999px;background:#DE5737;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.3);"></div></div>`,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+    popupAnchor: [0, -18],
   });
 }
 
@@ -341,18 +341,18 @@ export default function LeafletMap({
       popupEl.style.minWidth = '195px';
       popupEl.style.fontFamily = 'inherit';
       popupEl.innerHTML = `
-        <div style="font-family:'DM Sans',system-ui,sans-serif;font-size:11px;font-weight:600;color:#A63A20;">${escapeHtml(formatRoomType(listing.roomType) || 'Room')}</div>
+        <div style="font-family:'DM Sans',system-ui,sans-serif;font-size:12px;font-weight:600;color:#A63A20;">${escapeHtml(formatRoomType(listing.roomType) || 'Room')}</div>
         <div style="font-family:'Manrope','DM Sans',system-ui,sans-serif;font-size:14px;font-weight:600;color:#211B17;margin:2px 0 4px;line-height:1.3;">${escapeHtml(listing.title)}</div>
-        <div style="font-family:'DM Sans',system-ui,sans-serif;font-size:12px;color:#6E6660;">${escapeHtml(listing.locality || '')}${listing.city ? `, ${escapeHtml(listing.city)}` : ''}</div>
-        <div style="font-family:'Manrope','DM Sans',system-ui,sans-serif;font-size:14px;font-weight:700;color:#211B17;margin-top:6px;font-variant-numeric:tabular-nums;">${escapeHtml(priceText)}<span style="font-family:'DM Sans',system-ui,sans-serif;font-weight:500;font-size:11px;color:#6E6660;"> /mo</span></div>
+        <div style="font-family:'DM Sans',system-ui,sans-serif;font-size:14px;color:#6E6660;">${escapeHtml(listing.locality || '')}${listing.city ? `, ${escapeHtml(listing.city)}` : ''}</div>
+        <div style="font-family:'Manrope','DM Sans',system-ui,sans-serif;font-size:14px;font-weight:700;color:#211B17;margin-top:6px;font-variant-numeric:tabular-nums;">${escapeHtml(priceText)}<span style="font-family:'DM Sans',system-ui,sans-serif;font-weight:500;font-size:12px;color:#6E6660;"> /mo</span></div>
         ${
           distLabel
-            ? `<div style="font-family:'DM Sans',system-ui,sans-serif;font-size:12px;font-weight:500;color:#6E6660;margin-top:4px;">~${escapeHtml(distLabel)} from ${escapeHtml(distAnchorName)}</div>`
+            ? `<div style="font-family:'DM Sans',system-ui,sans-serif;font-size:14px;font-weight:500;color:#6E6660;margin-top:4px;">~${escapeHtml(distLabel)} from ${escapeHtml(distAnchorName)}</div>`
             : ''
         }
         ${
           !listing.ownedByMe && !showExactPin
-            ? `<div style="font-family:'DM Sans',system-ui,sans-serif;font-size:12px;color:#6E6660;margin-top:4px;">Approximate neighbourhood area</div>`
+            ? `<div style="font-family:'DM Sans',system-ui,sans-serif;font-size:14px;color:#6E6660;margin-top:4px;">Approximate neighbourhood area</div>`
             : ''
         }
       `;
@@ -362,7 +362,7 @@ export default function LeafletMap({
         btn.type = 'button';
         btn.textContent = 'View room';
         btn.style.cssText =
-          "margin-top:8px;width:100%;min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border-radius:12px;border:none;background:#DE5737;color:#fff;font-family:'DM Sans',system-ui,sans-serif;font-weight:600;font-size:13px;cursor:pointer;";
+          "margin-top:8px;width:100%;min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border-radius:12px;border:none;background:#DE5737;color:#fff;font-family:'DM Sans',system-ui,sans-serif;font-weight:600;font-size:15px;cursor:pointer;";
         btn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           onSelectRef.current(listing);

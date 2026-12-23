@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { AlertCircle, ArrowRight, Check, Home, MapPin, RefreshCw, Search, SkipForward } from 'lucide-react';
+import { ArrowRight, Check, Home, MapPin, Search, SkipForward } from 'lucide-react';
 import { saveLocationSetup, skipLocationSetup } from '../api/location';
 import { setLookingFor } from '../api/preferences';
 import LocationRadiusPicker from '../components/common/LocationRadiusPicker';
+import { InlineNotice } from '../components/common/Feedback';
 import { PageHeading, Surface } from '../components/common/SharedUI';
 import { Button } from '../components/ui/button';
 import { DEFAULT_CITY, DEFAULT_RADIUS_KM, getCityCoords } from '../utils/geo';
@@ -94,7 +95,6 @@ export default function OnboardingPage({
   return (
     <div className="space-y-8">
       <PageHeading
-        eyebrow="Welcome to roomie"
         title={
           step === 'role'
             ? 'Are you looking for a room, or do you have one?'
@@ -111,22 +111,14 @@ export default function OnboardingPage({
         }
       />
 
-      {error ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive"
-        >
-          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      ) : null}
+      {error ? <InlineNotice tone="danger">{error}</InlineNotice> : null}
 
       {step === 'role' ? (
         <div className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Surface className="flex flex-col justify-between space-y-5 p-6">
               <div>
-                <div className="mb-4 grid size-11 place-items-center rounded-lg bg-primary/10 text-primary">
+                <div className="mb-4 grid size-11 place-items-center rounded-inset bg-primary-tint text-primary-text">
                   <Search aria-hidden="true" />
                 </div>
                 <h2 className="font-display text-xl font-semibold text-foreground">
@@ -140,7 +132,7 @@ export default function OnboardingPage({
                 type="button"
                 disabled={saving}
                 onClick={() => handleChooseMode('NEED_ROOM')}
-                className="min-h-[44px] w-fit rounded-lg"
+                className="w-fit"
               >
                 Looking for a room <ArrowRight aria-hidden="true" />
               </Button>
@@ -148,7 +140,7 @@ export default function OnboardingPage({
 
             <Surface className="flex flex-col justify-between space-y-5 p-6">
               <div>
-                <div className="mb-4 grid size-11 place-items-center rounded-lg bg-secondary text-secondary-foreground">
+                <div className="mb-4 grid size-11 place-items-center rounded-inset bg-inset text-primary-text">
                   <Home aria-hidden="true" />
                 </div>
                 <h2 className="font-display text-xl font-semibold text-foreground">
@@ -163,7 +155,7 @@ export default function OnboardingPage({
                 variant="outline"
                 disabled={saving}
                 onClick={() => handleChooseMode('HAVE_ROOM')}
-                className="min-h-[44px] w-fit rounded-lg"
+                className="w-fit"
               >
                 I have a room <ArrowRight aria-hidden="true" />
               </Button>
@@ -173,7 +165,7 @@ export default function OnboardingPage({
       ) : (
         <Surface className="p-5 sm:p-7">
           <form onSubmit={handleSaveLocation} className="space-y-6">
-            <div className="flex items-center gap-2 border-b border-border pb-4 text-sm font-semibold text-foreground">
+            <div className="flex items-center gap-2 border-b border-line pb-4 text-sm font-semibold text-foreground">
               <MapPin className="size-4 text-primary" aria-hidden="true" />
               <span>
                 {selectedMode === 'NEED_ROOM'
@@ -193,30 +185,25 @@ export default function OnboardingPage({
               onChange={(next) => setLocationState(next)}
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
               <Button
                 type="button"
                 variant="ghost"
                 disabled={saving}
                 onClick={handleSkip}
-                className="min-h-[44px] rounded-lg text-muted-foreground"
+                className="text-muted-foreground"
               >
                 <SkipForward className="size-4" aria-hidden="true" />
                 Skip with default city ({DEFAULT_CITY})
               </Button>
 
-              <Button type="submit" disabled={saving} className="min-h-[44px] rounded-lg">
-                {saving ? (
-                  <>
-                    <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    {selectedMode === 'NEED_ROOM' ? 'Save & find rooms' : 'Save flat location'}
-                    <Check aria-hidden="true" />
-                  </>
-                )}
+              <Button
+                type="submit"
+                loading={saving}
+                loadingText="Saving…"
+              >
+                {selectedMode === 'NEED_ROOM' ? 'Save & find rooms' : 'Save flat location'}
+                <Check aria-hidden="true" />
               </Button>
             </div>
           </form>

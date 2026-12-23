@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Heart,
   LockKeyhole,
-  RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import { Button } from '../ui/button';
@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from '../ui/dialog';
 import { Input } from '../ui/input';
+import { cn } from '../../utils/cn';
 import { loginUser, registerUser, resendOtp, verifyOtp } from '../../api/auth';
 
 export default function RoomieAuthDialog({
@@ -178,12 +179,12 @@ export default function RoomieAuthDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <div className="mb-3 grid size-11 place-items-center rounded-full bg-primary/10 text-primary">
+          <div className="mb-3 grid size-11 place-items-center rounded-full bg-primary-tint text-primary-text">
             {step === 'otp' ? <LockKeyhole aria-hidden="true" /> : <Heart aria-hidden="true" />}
           </div>
-          <DialogTitle className="font-display text-2xl">
+          <DialogTitle className="text-2xl">
             {step === 'otp' ? 'Check your inbox.' : 'Your next place starts here.'}
           </DialogTitle>
           <DialogDescription>
@@ -194,7 +195,7 @@ export default function RoomieAuthDialog({
         </DialogHeader>
 
         {step !== 'otp' ? (
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+          <div className="grid grid-cols-2 gap-1 rounded-control bg-inset p-1">
             {[
               { id: 'login', label: 'Sign in' },
               { id: 'signup', label: 'Sign up' },
@@ -202,14 +203,20 @@ export default function RoomieAuthDialog({
               <Button
                 key={tab.id}
                 type="button"
-                className="min-h-[40px] rounded-md"
+                aria-pressed={step === tab.id}
+                className={cn(
+                  'min-h-[44px] rounded-[9px] border border-transparent shadow-none',
+                  step === tab.id
+                    ? 'bg-card text-foreground shadow-elevation hover:bg-card'
+                    : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'
+                )}
                 onClick={() => {
                   setStep(tab.id);
                   setError('');
                   setNotice('');
                   setNeedsVerifyPrompt(false);
                 }}
-                variant={step === tab.id ? 'default' : 'ghost'}
+                variant="ghost"
               >
                 {tab.label}
               </Button>
@@ -220,7 +227,7 @@ export default function RoomieAuthDialog({
         {error ? (
           <div
             aria-live="polite"
-            className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+            className="flex items-start gap-2 rounded-control border border-destructive/25 bg-destructive-soft p-3 text-sm text-destructive"
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <div className="min-w-0 flex-1 space-y-2">
@@ -232,7 +239,7 @@ export default function RoomieAuthDialog({
                   variant="outline"
                   onClick={goToVerifyFromLogin}
                   disabled={loading}
-                  className="h-8 rounded-md border-destructive/40 bg-background text-foreground"
+                  className="min-h-[44px] rounded-control border-destructive/40 bg-card text-foreground"
                 >
                   Verify email &amp; resend code
                 </Button>
@@ -244,7 +251,7 @@ export default function RoomieAuthDialog({
         {notice ? (
           <div
             aria-live="polite"
-            className="flex items-start gap-2 rounded-lg border border-success-foreground/25 bg-success/30 p-3 text-sm text-success-foreground"
+            className="flex items-start gap-2 rounded-control border border-success-foreground/20 bg-success p-3 text-sm text-success-foreground"
           >
             <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>{notice}</span>
@@ -253,7 +260,7 @@ export default function RoomieAuthDialog({
 
         {step === 'login' ? (
           <form className="grid gap-4" onSubmit={handleLogin}>
-            <label className="grid gap-2 text-sm font-medium" htmlFor="auth-login-email">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="auth-login-email">
               Email address
               <Input
                 autoComplete="email"
@@ -265,7 +272,7 @@ export default function RoomieAuthDialog({
                 value={email}
               />
             </label>
-            <label className="grid gap-2 text-sm font-medium" htmlFor="auth-login-password">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="auth-login-password">
               Password
               <Input
                 autoComplete="current-password"
@@ -277,24 +284,15 @@ export default function RoomieAuthDialog({
                 value={password}
               />
             </label>
-            <Button className="min-h-[44px] w-full rounded-lg" disabled={loading} type="submit">
-              {loading ? (
-                <>
-                  <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
-                  Signing in...
-                </>
-              ) : (
-                <>
-                  Sign in <ArrowRight aria-hidden="true" />
-                </>
-              )}
+            <Button className="w-full" loading={loading} loadingText="Signing in…" type="submit">
+              Sign in <ArrowRight aria-hidden="true" />
             </Button>
           </form>
         ) : null}
 
         {step === 'signup' ? (
           <form className="grid gap-4" onSubmit={handleRegister}>
-            <label className="grid gap-2 text-sm font-medium" htmlFor="auth-signup-email">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="auth-signup-email">
               Email address
               <Input
                 autoComplete="email"
@@ -306,7 +304,7 @@ export default function RoomieAuthDialog({
                 value={email}
               />
             </label>
-            <label className="grid gap-2 text-sm font-medium" htmlFor="auth-signup-password">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="auth-signup-password">
               Create password
               <Input
                 autoComplete="new-password"
@@ -318,7 +316,7 @@ export default function RoomieAuthDialog({
                 value={password}
               />
             </label>
-            <label className="grid gap-2 text-sm font-medium" htmlFor="auth-signup-confirm">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="auth-signup-confirm">
               Confirm password
               <Input
                 autoComplete="new-password"
@@ -330,27 +328,23 @@ export default function RoomieAuthDialog({
                 value={confirmPassword}
               />
             </label>
-            <p className="text-xs leading-5 text-muted-foreground">
+            <p className="text-sm leading-5 text-muted-foreground">
               We&apos;ll send a 6-digit verification code to confirm email ownership.
             </p>
-            <Button className="min-h-[44px] w-full rounded-lg" disabled={loading} type="submit">
-              {loading ? (
-                <>
-                  <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
-                  Sending code...
-                </>
-              ) : (
-                <>
-                  Create account <ArrowRight aria-hidden="true" />
-                </>
-              )}
+            <Button
+              className="w-full"
+              loading={loading}
+              loadingText="Sending code…"
+              type="submit"
+            >
+              Create account <ArrowRight aria-hidden="true" />
             </Button>
           </form>
         ) : null}
 
         {step === 'otp' ? (
           <form className="grid gap-4" onSubmit={handleVerifyOtp}>
-            <label className="grid gap-2 text-sm font-medium" htmlFor="auth-otp-code">
+            <label className="type-label grid gap-2 text-foreground" htmlFor="auth-otp-code">
               6-digit verification code
               <Input
                 autoComplete="one-time-code"
@@ -359,24 +353,15 @@ export default function RoomieAuthDialog({
                 maxLength={6}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="000000"
-                className="text-center text-lg font-bold tracking-[0.35em]"
+                className="text-center text-lg font-semibold tracking-[0.35em]"
                 value={otp}
               />
             </label>
             <DialogFooter className="flex-col gap-2 sm:flex-col">
-              <Button className="min-h-[44px] w-full rounded-lg" disabled={loading} type="submit">
-                {loading ? (
-                  <>
-                    <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
-                    Verifying...
-                  </>
-                ) : (
-                  <>
-                    Verify email <ShieldCheck aria-hidden="true" />
-                  </>
-                )}
+              <Button className="w-full" loading={loading} loadingText="Verifying…" type="submit">
+                Verify email <ShieldCheck aria-hidden="true" />
               </Button>
-              <div className="flex items-center justify-between pt-1 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1 text-sm">
                 <button
                   type="button"
                   onClick={() => {
@@ -384,15 +369,16 @@ export default function RoomieAuthDialog({
                     setError('');
                     setNotice('');
                   }}
-                  className="min-h-[36px] text-muted-foreground hover:text-foreground"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control px-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                 >
-                  ← Back to sign in
+                  <ArrowLeft aria-hidden="true" className="size-4" />
+                  Back to sign in
                 </button>
                 <button
                   type="button"
                   disabled={loading}
                   onClick={handleResendOtp}
-                  className="min-h-[36px] font-semibold text-primary hover:underline disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center rounded-control px-1 font-semibold text-primary-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-50"
                 >
                   Resend code
                 </button>

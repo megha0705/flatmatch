@@ -55,14 +55,20 @@ export const Button = React.forwardRef(
       )}
       {...props}
     >
-      {loading ? (
-        <>
-          <LoaderCircle className="animate-spin" aria-hidden="true" />
-          {loadingText ?? children}
-        </>
-      ) : (
-        children
-      )}
+      <span className="grid place-items-center">
+        <span
+          aria-hidden={loading || undefined}
+          className={cn('col-start-1 row-start-1 inline-flex items-center justify-center gap-2', loading && 'invisible')}
+        >
+          {children}
+        </span>
+        {loading ? (
+          <span className="col-start-1 row-start-1 inline-flex items-center justify-center gap-2">
+            <LoaderCircle className="animate-spin" aria-hidden="true" />
+            {loadingText ?? children}
+          </span>
+        ) : null}
+      </span>
     </button>
   )
 );

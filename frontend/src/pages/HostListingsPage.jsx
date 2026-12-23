@@ -1,18 +1,25 @@
 import React, { useState } from 'react';
 import {
-  AlertCircle,
   ArrowRight,
   Edit3,
   Home,
   Lock,
   LogIn,
   Plus,
-  RefreshCw,
   Trash2,
 } from 'lucide-react';
 import { deleteListing, updateListingStatus } from '../api/listings';
-import { Button } from '../components/ui/button';
+import { EmptyState, ErrorState, InlineNotice } from '../components/common/Feedback';
 import { ListingStatusBadge, PageHeading, Surface } from '../components/common/SharedUI';
+import { Button } from '../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
 import {
   capitalizeWords,
   formatDate,
@@ -36,26 +43,27 @@ export default function HostListingsPage({
 }) {
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   if (!isAuthenticated) {
     return (
       <div>
         <PageHeading
-          eyebrow="Your place, in good hands"
           title="Your listings"
           description="Sign in to post and manage your rooms."
         />
-        <Surface className="mx-auto max-w-xl p-8 text-center space-y-4">
-          <div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary">
-            <Lock aria-hidden="true" />
-          </div>
-          <h2 className="text-xl font-semibold text-foreground">Sign in to manage listings</h2>
-          <p className="text-sm text-muted-foreground">
-            Create rooms, update availability, and upload photos from your host workspace.
-          </p>
-          <Button onClick={onOpenAuth} className="min-h-[44px] rounded-lg">
-            <LogIn aria-hidden="true" /> Sign in or sign up
-          </Button>
+        <Surface className="mx-auto max-w-xl p-6 sm:p-8">
+          <EmptyState
+            icon={Lock}
+            title="Sign in to manage listings"
+            description="Create rooms, update availability, and upload photos from your host workspace."
+            action={
+              <Button onClick={onOpenAuth}>
+                <LogIn aria-hidden="true" /> Sign in or sign up
+              </Button>
+            }
+          />
         </Surface>
       </div>
     );
@@ -81,17 +89,22 @@ export default function HostListingsPage({
     }
   };
 
-  const handleDelete = async (listing) => {
-    if (!window.confirm(`Delete "${listing.title}"? This cannot be undone.`)) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    const listing = deleteTarget;
+    setDeleting(true);
     setBusyId(listing.id);
     setActionError('');
     try {
       await deleteListing(listing.id);
       onListingsChanged((prev) => prev.filter((l) => l.id !== listing.id));
       onNotice('Listing deleted.');
+      setDeleteTarget(null);
     } catch (err) {
       setActionError(err?.message || 'Failed to delete listing.');
+      setDeleteTarget(null);
     } finally {
+      setDeleting(false);
       setBusyId(null);
     }
   };
@@ -99,33 +112,24 @@ export default function HostListingsPage({
   return (
     <div>
       <PageHeading
-        eyebrow="Your place, in good hands"
         title="Your listings"
         description="Keep your room details current and your next flatmate informed."
         action={
-          <Button onClick={onCreateNew} className="min-h-[44px] rounded-lg">
+          <Button onClick={onCreateNew}>
             <Plus aria-hidden="true" /> Add a room
           </Button>
         }
       />
 
       {actionError ? (
-        <div
-          role="alert"
-          className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{actionError}</span>
-        </div>
+        <InlineNotice className="mb-4" tone="danger">
+          {actionError}
+        </InlineNotice>
       ) : null}
 
       {error ? (
-        <Surface className="p-8 text-center space-y-3">
-          <AlertCircle className="mx-auto size-8 text-destructive" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">{error}</p>
-          <Button onClick={onRetry} className="min-h-[44px] rounded-lg">
-            <RefreshCw aria-hidden="true" /> Retry
-          </Button>
+        <Surface className="p-6 sm:p-8">
+          <ErrorState description={error} onRetry={onRetry} />
         </Surface>
       ) : loading ? (
         <div className="grid gap-4" aria-busy="true">
@@ -134,17 +138,17 @@ export default function HostListingsPage({
           ))}
         </div>
       ) : listings.length === 0 ? (
-        <Surface className="p-8 text-center space-y-4">
-          <Home className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">No rooms listed yet</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Add a room to start appearing in seeker searches and matches.
-            </p>
-          </div>
-          <Button onClick={onCreateNew} className="min-h-[44px] rounded-lg">
-            <Plus aria-hidden="true" /> Create your first listing
-          </Button>
+        <Surface className="p-6 sm:p-8">
+          <EmptyState
+            icon={Home}
+            title="No rooms listed yet"
+            description="Add a room to start appearing in seeker searches and matches."
+            action={
+              <Button onClick={onCreateNew} variant="outline">
+                <Plus aria-hidden="true" /> Create your first listing
+              </Button>
+            }
+          />
         </Surface>
       ) : (
         <div className="grid gap-4">
@@ -155,9 +159,9 @@ export default function HostListingsPage({
             return (
               <Surface
                 key={listing.id}
-                className="grid gap-4 p-4 sm:grid-cols-[150px_minmax(0,1fr)_auto] sm:items-center"
+                className="grid gap-4 p-4 sm:grid-cols-[150px_minmax(0,1fr)] sm:items-start sm:p-5"
               >
-                <div className="aspect-[4/3] w-full overflow-hidden rounded-lg bg-muted">
+                <div className="aspect-[4/3] w-full overflow-hidden rounded-inset bg-muted">
                   {firstPhoto ? (
                     <img
                       alt={listing.title}
@@ -175,80 +179,120 @@ export default function HostListingsPage({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <ListingStatusBadge status={listing.status} />
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-sm text-muted-foreground">
                       {listing.locality}, {capitalizeWords(listing.city)}
                     </span>
                   </div>
-                  <h2 className="mt-2 truncate font-semibold text-foreground">{listing.title}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {formatIndianPrice(listing.rentPerPerson)} / month · {formatRoomType(listing.roomType)} ·{' '}
-                    {formatSpots(listing.spotsAvailable)}
-                    {listing.availableFrom ? ` · From ${formatDate(listing.availableFrom)}` : ''}
-                  </p>
-                </div>
+                  <h2 className="mt-2 break-words font-display text-lg font-semibold leading-6 text-foreground">
+                    {listing.title}
+                  </h2>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                    <span className="font-medium text-foreground">
+                      {formatIndianPrice(listing.rentPerPerson)} / month
+                    </span>
+                    <span>{formatRoomType(listing.roomType)}</span>
+                    <span>{formatSpots(listing.spotsAvailable)}</span>
+                    {listing.availableFrom ? (
+                      <span>From {formatDate(listing.availableFrom)}</span>
+                    ) : null}
+                  </div>
 
-                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={isBusy}
-                    onClick={() =>
-                      handleStatusChange(listing, listing.status === 'ACTIVE' ? 'FILLED' : 'ACTIVE')
-                    }
-                    className="min-h-[40px] rounded-lg"
-                  >
-                    {listing.status === 'ACTIVE' ? 'Mark filled' : 'Mark open'}
-                  </Button>
-                  {listing.status === 'ACTIVE' ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
-                      size="sm"
+                      variant="outline"
+                      disabled={isBusy}
+                      onClick={() =>
+                        handleStatusChange(
+                          listing,
+                          listing.status === 'ACTIVE' ? 'FILLED' : 'ACTIVE'
+                        )
+                      }
+                    >
+                      {listing.status === 'ACTIVE' ? 'Mark filled' : 'Mark open'}
+                    </Button>
+                    {listing.status === 'ACTIVE' ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={isBusy}
+                        onClick={() => handleStatusChange(listing, 'PAUSED')}
+                      >
+                        Pause
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isBusy}
+                      onClick={() => onEdit(listing)}
+                    >
+                      <Edit3 aria-hidden="true" /> Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
                       variant="ghost"
                       disabled={isBusy}
-                      onClick={() => handleStatusChange(listing, 'PAUSED')}
-                      className="min-h-[40px] rounded-lg"
+                      aria-label={`Delete ${listing.title}`}
+                      onClick={() => setDeleteTarget(listing)}
+                      className="text-destructive hover:text-destructive"
                     >
-                      Pause
+                      <Trash2 aria-hidden="true" />
                     </Button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={isBusy}
-                    onClick={() => onEdit(listing)}
-                    className="min-h-[40px] rounded-lg"
-                  >
-                    <Edit3 aria-hidden="true" /> Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    disabled={isBusy}
-                    aria-label={`Delete ${listing.title}`}
-                    onClick={() => handleDelete(listing)}
-                    className="min-h-[40px] min-w-[40px] rounded-lg text-destructive hover:text-destructive"
-                  >
-                    <Trash2 aria-hidden="true" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`Preview ${listing.title}`}
-                    onClick={() => onPreview(listing.id)}
-                    className="min-h-[40px] min-w-[40px] rounded-lg"
-                  >
-                    <ArrowRight aria-hidden="true" />
-                  </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Preview ${listing.title}`}
+                      onClick={() => onPreview(listing.id)}
+                    >
+                      <ArrowRight aria-hidden="true" />
+                    </Button>
+                  </div>
                 </div>
               </Surface>
             );
           })}
         </div>
       )}
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent hideClose={deleting}>
+          <DialogHeader>
+            <DialogTitle>Delete this listing?</DialogTitle>
+            <DialogDescription>
+              {deleteTarget
+                ? `“${deleteTarget.title}” will be permanently removed. This cannot be undone.`
+                : 'This listing will be permanently removed. This cannot be undone.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Keep listing
+            </Button>
+            <Button
+              type="button"
+              loading={deleting}
+              loadingText="Deleting…"
+              onClick={confirmDelete}
+              className="border-transparent bg-destructive text-destructive-foreground hover:bg-[#9A1E14] active:bg-[#841A12]"
+            >
+              Delete listing
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

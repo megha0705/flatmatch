@@ -7,7 +7,6 @@ import {
   Home,
   Lock,
   LogIn,
-  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
@@ -32,6 +31,7 @@ import {
   WORK_MODE_OPTIONS,
   formatBudgetRange,
 } from '../utils/preferencesConstants';
+import { EmptyState, InlineNotice } from '../components/common/Feedback';
 import { PageHeading, Surface } from '../components/common/SharedUI';
 import { cn } from '../utils/cn';
 
@@ -90,7 +90,7 @@ function MustHaveToggle({ fieldKey, label, dealBreakers, onToggle }) {
       disabled={limitReached}
       onClick={() => onToggle(fieldKey)}
       className={cn(
-        'min-h-[44px] rounded-full px-3 text-xs transition-colors duration-150',
+        'min-h-[44px] rounded-full px-3 text-sm transition-colors duration-150',
         active &&
           'border-primary bg-primary-tint text-primary-text shadow-none hover:border-primary hover:bg-primary-tint active:bg-primary-tint-strong'
       )}
@@ -245,16 +245,16 @@ function SectionIntro({ section, status }) {
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs font-semibold text-primary-text">Section {section.step}</p>
+            <p className="text-sm font-semibold text-primary-text">Section {section.step}</p>
             {status === 'completed' ? (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-success-foreground">
+              <span className="inline-flex items-center gap-1 text-sm font-medium text-success-foreground">
                 <CheckCircle2 className="size-3.5" aria-hidden="true" />
                 Completed
               </span>
             ) : status === 'active' ? (
-              <span className="text-xs font-medium text-primary-text">Current step</span>
+              <span className="text-sm font-medium text-primary-text">Current step</span>
             ) : (
-              <span className="text-xs font-medium text-muted-foreground">Upcoming</span>
+              <span className="text-sm font-medium text-muted-foreground">Upcoming</span>
             )}
           </div>
           <h2 className="font-display text-xl font-semibold leading-7 text-foreground">
@@ -363,23 +363,22 @@ export default function RoomieLifestyleView({
 
   if (!isAuthenticated) {
     return (
-      <div className="max-w-[1120px]">
+      <div>
         <PageHeading
-          eyebrow="The things that make a home"
           title="Your lifestyle & budget"
           description="Sign in to save your habits, monthly budget, and must-haves for compatibility matching."
         />
-        <Surface className="mx-auto max-w-xl space-y-4 p-8 text-center">
-          <div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary">
-            <Lock aria-hidden="true" />
-          </div>
-          <h2 className="text-xl font-semibold text-foreground">Sign in to save preferences</h2>
-          <p className="text-sm text-muted-foreground">
-            Your answers power the server compatibility score and filter rooms within your budget.
-          </p>
-          <Button onClick={onOpenAuth} className="min-h-[44px] rounded-control">
-            <LogIn aria-hidden="true" /> Sign in or sign up
-          </Button>
+        <Surface className="mx-auto max-w-xl p-6 sm:p-8">
+          <EmptyState
+            icon={Lock}
+            title="Sign in to save preferences"
+            description="Your answers power the server compatibility score and filter rooms within your budget."
+            action={
+              <Button onClick={onOpenAuth}>
+                <LogIn aria-hidden="true" /> Sign in or sign up
+              </Button>
+            }
+          />
         </Surface>
       </div>
     );
@@ -387,13 +386,13 @@ export default function RoomieLifestyleView({
 
   if (loading) {
     return (
-      <div className="max-w-[1120px]">
+      <div>
         <PageHeading
-          eyebrow="The things that make a home"
           title="Your lifestyle & budget"
-          description="Loading your saved preferences..."
+          description="Loading your saved preferences…"
         />
-        <Surface className="animate-pulse space-y-4 p-6 sm:p-8">
+        <Surface className="animate-pulse space-y-4 p-6 sm:p-8" aria-busy="true">
+          <span className="sr-only">Loading your preferences…</span>
           <div className="h-16 rounded-control bg-muted" />
           <div className="h-28 rounded-control bg-muted" />
           <div className="h-28 rounded-control bg-muted" />
@@ -551,9 +550,8 @@ export default function RoomieLifestyleView({
   const maxMustHavesReached = dealBreakers.length >= 8;
 
   return (
-    <div className="max-w-[1120px] pb-16 sm:pb-20">
+    <div className="pb-16 sm:pb-20">
       <PageHeading
-        eyebrow="The things that make a home"
         title="Your lifestyle & budget"
         description="Your everyday habits help roomie suggest people who’ll feel right at home."
       />
@@ -570,10 +568,10 @@ export default function RoomieLifestyleView({
         <nav aria-label="Preference sections" className="min-w-0 lg:sticky lg:top-16 lg:z-20">
           <Surface className="p-2">
             <div className="mb-1.5 flex items-center justify-between gap-2 px-2 pt-1">
-              <p className="text-xs font-medium text-muted-foreground">
+              <p className="text-sm font-medium text-muted-foreground">
                 Step {activeIndex + 1} of {SECTIONS.length}
               </p>
-              <p className="text-xs font-medium text-muted-foreground">
+              <p className="text-sm font-medium text-muted-foreground">
                 {completedCount} of {SECTIONS.length} done
               </p>
             </div>
@@ -599,7 +597,7 @@ export default function RoomieLifestyleView({
                     >
                       <span
                         className={cn(
-                          'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums',
+                          'grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums',
                           isActive
                             ? 'bg-primary text-primary-foreground'
                             : isCompleted
@@ -621,7 +619,7 @@ export default function RoomieLifestyleView({
                         </span>
                         <span
                           className={cn(
-                            'block text-xs leading-4',
+                            'block text-sm leading-5',
                             isCompleted
                               ? 'text-success-foreground'
                               : isActive
@@ -960,31 +958,18 @@ export default function RoomieLifestyleView({
         <div className="sticky bottom-2 z-20 flex justify-end sm:bottom-3">
           <div className="w-full rounded-card border border-line bg-card/95 p-2.5 shadow-elevation backdrop-blur sm:w-auto sm:max-w-[560px]">
             {error ? (
-              <div
-                role="alert"
-                className="mb-2.5 flex items-start gap-2 rounded-control border border-destructive/30 bg-destructive-soft p-2.5 text-sm leading-5 text-destructive"
-              >
-                <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                <span>{error}</span>
-              </div>
+              <InlineNotice className="mb-2.5" tone="danger">
+                {error}
+              </InlineNotice>
             ) : null}
             <div className="flex items-center justify-end">
               <Button
                 type="submit"
-                disabled={saving}
-                aria-busy={saving || undefined}
-                className="min-h-[44px] w-full rounded-control sm:w-auto"
+                loading={saving}
+                loadingText="Saving preferences…"
+                className="w-full sm:w-auto"
               >
-                {saving ? (
-                  <>
-                    <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
-                    Saving preferences...
-                  </>
-                ) : (
-                  <>
-                    Save preferences <Check aria-hidden="true" />
-                  </>
-                )}
+                Save preferences <Check aria-hidden="true" />
               </Button>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Check, Crosshair, MapPin, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { Check, Crosshair, LoaderCircle, MapPin, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import LeafletMap from './LeafletMap';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -350,22 +350,24 @@ export default function LocationRadiusPicker({
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button
               type="button"
-              disabled={searching}
+              loading={searching}
+              loadingText="Searching…"
               onClick={handleSearch}
               className="min-h-[48px] w-full sm:w-auto"
             >
               <Search aria-hidden="true" />
-              {searching ? 'Searching...' : 'Search places'}
+              Search places
             </Button>
             <Button
               type="button"
               variant="outline"
-              disabled={geoBusy}
+              loading={geoBusy}
+              loadingText="Locating…"
               onClick={handleUseCurrentLocation}
               className="min-h-[48px] w-full sm:w-auto"
             >
               <Crosshair aria-hidden="true" />
-              {geoBusy ? 'Locating...' : 'Use current location'}
+              Use current location
             </Button>
           </div>
         </div>
@@ -437,8 +439,8 @@ export default function LocationRadiusPicker({
             </p>
           ) : addressLoading ? (
             <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <RefreshCw className="size-3.5 animate-spin" aria-hidden="true" />
-              Finding address...
+              <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+              Finding address…
             </p>
           ) : addressError ? (
             <div role="alert" className="mt-1 space-y-2">
@@ -510,22 +512,24 @@ export default function LocationRadiusPicker({
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Button
                   type="button"
-                  disabled={searching}
+                  loading={searching}
+                  loadingText="Searching…"
                   onClick={handleSearch}
                   className="min-h-[48px] w-full sm:w-auto"
                 >
                   <Search aria-hidden="true" />
-                  {searching ? 'Searching...' : 'Search places'}
+                  Search places
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={geoBusy}
+                  loading={geoBusy}
+                  loadingText="Locating…"
                   onClick={handleUseCurrentLocation}
                   className="min-h-[48px] w-full sm:w-auto"
                 >
                   <Crosshair aria-hidden="true" />
-                  {geoBusy ? 'Locating...' : 'Use current location'}
+                  Use current location
                 </Button>
               </div>
             </div>
@@ -664,14 +668,14 @@ export default function LocationRadiusPicker({
             aria-live="polite"
           >
             <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-foreground">Search center</p>
+              <p className="text-sm font-medium text-muted-foreground">Search center</p>
               <p className="mt-1 flex items-start gap-1.5 break-words text-sm font-semibold leading-5 text-foreground">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
                 <span>{placeName}</span>
               </p>
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-foreground">Search radius</p>
+              <p className="text-sm font-medium text-muted-foreground">Search radius</p>
               <p className="mt-1 text-sm font-semibold tabular-nums leading-5 text-foreground">
                 {seekerRadiusKm} km
               </p>
@@ -706,14 +710,13 @@ export default function LocationRadiusPicker({
         </p>
         <Button
           type="button"
-          size="sm"
           variant="outline"
-          disabled={geoBusy}
+          loading={geoBusy}
+          loadingText="Locating…"
           onClick={handleUseCurrentLocation}
-          className="min-h-[44px]"
         >
-          <Crosshair className="size-3.5" aria-hidden="true" />
-          {geoBusy ? 'Locating...' : 'Use current location'}
+          <Crosshair aria-hidden="true" />
+          Use current location
         </Button>
       </div>
 
@@ -738,12 +741,13 @@ export default function LocationRadiusPicker({
           />
           <Button
             type="button"
-            disabled={searching}
+            loading={searching}
+            loadingText="Searching…"
             onClick={handleSearch}
             className="min-h-[48px] w-full sm:w-auto"
           >
             <Search aria-hidden="true" />
-            {searching ? 'Searching...' : 'Search places'}
+            Search places
           </Button>
         </div>
       </div>
@@ -793,7 +797,7 @@ export default function LocationRadiusPicker({
       ) : null}
 
       <div className="rounded-inset bg-inset p-4">
-        <p className="text-xs font-medium text-muted-foreground">Selected commute anchor</p>
+        <p className="text-sm font-medium text-muted-foreground">Selected commute anchor</p>
         <p className="mt-1 flex items-start gap-1.5 break-words text-sm font-semibold leading-5 text-foreground">
           <MapPin className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
           <span>{selectedPlaceLabel || city || DEFAULT_CITY}</span>

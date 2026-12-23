@@ -124,7 +124,7 @@ export default function RoomieMatchCard({
                     </Badge>
                   ) : null}
                   {factors.length > 0 ? (
-                    <span className="text-xs text-muted-foreground">{factorCountLabel}</span>
+                    <span className="text-sm text-muted-foreground">{factorCountLabel}</span>
                   ) : null}
                 </div>
               </div>
@@ -138,7 +138,7 @@ export default function RoomieMatchCard({
               <div className="mt-4 space-y-2.5">
                 {highlights.length > 0 ? (
                   <div className="rounded-inset border-l-[3px] border-success-foreground/50 bg-success/35 p-3.5">
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-success-foreground">
+                    <p className="flex items-center gap-1.5 text-sm font-semibold text-success-foreground">
                       <CheckCircle2 className="size-3.5" aria-hidden="true" />
                       Why you fit
                     </p>
@@ -161,7 +161,7 @@ export default function RoomieMatchCard({
 
                 {warnings.length > 0 ? (
                   <div className="rounded-inset border-l-[3px] border-warning-foreground/60 bg-warning/60 p-3.5">
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-warning-foreground">
+                    <p className="flex items-center gap-1.5 text-sm font-semibold text-warning-foreground">
                       <AlertTriangle className="size-3.5" aria-hidden="true" />
                       Worth discussing
                     </p>
@@ -194,7 +194,7 @@ export default function RoomieMatchCard({
                     Room from this host
                   </p>
                   {listings.length > 1 ? (
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-sm text-muted-foreground">
                       {listings.length} rooms fit your budget
                     </span>
                   ) : null}
@@ -204,19 +204,18 @@ export default function RoomieMatchCard({
                   <RoomThumb listing={primaryListing} />
 
                   <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                      <MapPin
-                        className="size-3.5 shrink-0 text-primary-text"
-                        aria-hidden="true"
-                      />
-                      <span className="min-w-0 break-words">{primaryListing.locality}</span>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <MapPin
+                          className="size-3.5 shrink-0 text-primary-text"
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 break-words">{primaryListing.locality}</span>
+                      </span>
                       {primaryListing.roomType ? (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{formatRoomType(primaryListing.roomType)}</span>
-                        </>
+                        <span>{formatRoomType(primaryListing.roomType)}</span>
                       ) : null}
-                    </p>
+                    </div>
 
                     <p className="mt-1 line-clamp-2 text-sm font-semibold leading-5 text-foreground">
                       {primaryListing.title}
@@ -229,37 +228,31 @@ export default function RoomieMatchCard({
                           : 'Rent not set'}
                       </span>
                       {primaryListing.rentPerPerson != null ? (
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-sm text-muted-foreground">
                           /month per person
                         </span>
                       ) : null}
                     </p>
 
-                    <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
                       <span>
                         {primaryListing.availableFrom
                           ? `Available ${formatDate(primaryListing.availableFrom)}`
                           : 'Availability not set'}
                       </span>
                       {primaryListing.spotsAvailable != null ? (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{formatSpots(primaryListing.spotsAvailable)}</span>
-                        </>
+                        <span>{formatSpots(primaryListing.spotsAvailable)}</span>
                       ) : null}
                       {primaryListing.distanceKm != null ? (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>~{formatDistanceKm(primaryListing.distanceKm)} away</span>
-                        </>
+                        <span>~{formatDistanceKm(primaryListing.distanceKm)} away</span>
                       ) : null}
-                    </p>
+                    </div>
                   </div>
                 </div>
 
                 {extraListings.length > 0 ? (
                   <div className="mt-3 border-t border-line pt-2">
-                    <p className="pt-1 text-xs font-medium text-muted-foreground">
+                    <p className="pt-1 text-sm font-medium text-muted-foreground">
                       More rooms from this host
                     </p>
                     <div className="mt-1 divide-y divide-line">
@@ -274,15 +267,13 @@ export default function RoomieMatchCard({
                             <span className="block truncate text-sm font-medium text-foreground">
                               {room.title}
                             </span>
-                            <span className="mt-0.5 block text-xs text-muted-foreground">
-                              {[
-                                formatRoomType(room.roomType),
-                                room.rentPerPerson != null
-                                  ? `${formatIndianPrice(room.rentPerPerson)}/mo`
-                                  : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
+                            <span className="mt-0.5 flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+                              {room.roomType ? (
+                                <span>{formatRoomType(room.roomType)}</span>
+                              ) : null}
+                              {room.rentPerPerson != null ? (
+                                <span>{formatIndianPrice(room.rentPerPerson)}/mo</span>
+                              ) : null}
                             </span>
                           </span>
                           <ArrowRight
@@ -310,7 +301,7 @@ export default function RoomieMatchCard({
               className="min-h-[44px] w-full sm:w-auto"
               onClick={() => onOpenMatch && onOpenMatch(match.userId)}
             >
-              See details <ArrowRight aria-hidden="true" />
+              See details
             </Button>
 
             {primaryListing ? (

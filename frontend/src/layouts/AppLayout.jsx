@@ -660,6 +660,8 @@ export default function AppLayout() {
           profile={profile}
           myListings={myListings}
           loading={myListingsLoading}
+          error={myListingsError}
+          onRetry={loadMyListings}
           onNavigate={navigate}
           onViewRoom={openRoomDetails}
         />

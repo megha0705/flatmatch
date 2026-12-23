@@ -135,6 +135,7 @@ export default function AccountMenu({
         aria-controls={open ? menuId : undefined}
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-label={`Account menu for ${displayName}`}
         className={cn(
           'group inline-flex h-11 min-w-0 items-center gap-2 rounded-full border border-line-strong bg-card py-1 pl-1 pr-2 text-left shadow-elevation transition-[background-color,border-color,box-shadow] duration-150 ease-out hover:border-[#C9B9AA] hover:bg-inset active:bg-[#EDE5DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
           open && 'border-line-strong bg-inset'

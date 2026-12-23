@@ -24,7 +24,8 @@ export async function parseApiError(response, fallbackMessage) {
         if (Array.isArray(json.errors) && json.errors.length > 0) {
           message = json.errors.map((e) => e.defaultMessage || e.message || String(e)).join(', ');
         } else {
-          message = json.message || json.detail || json.error || errText;
+          const genericHttpError = ['Unauthorized', 'Bad Request', 'Forbidden', 'Not Found'].includes(json.error);
+          message = json.message || json.detail || (json.error && !genericHttpError ? json.error : fallbackMessage) || errText;
         }
       } catch {
         message = errText;

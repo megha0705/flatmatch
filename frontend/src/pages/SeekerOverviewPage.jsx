@@ -225,14 +225,14 @@ export default function SeekerOverviewPage({
                       : `${completedCount} of ${readinessSteps.length} steps complete`}
                   </p>
                 </div>
-                <span className="shrink-0 font-display text-xl font-bold leading-7 tabular-nums text-primary-text">
+                <span className="shrink-0 font-display text-xl font-semibold leading-7 tabular-nums text-primary-text">
                   {completeness}%
                 </span>
               </div>
 
               <div
                 aria-label={`Profile readiness ${completeness} percent`}
-                className="mt-4 h-2 overflow-hidden rounded-full bg-border/70"
+                className="mt-4 h-2 overflow-hidden rounded-full bg-line"
                 role="img"
               >
                 <div

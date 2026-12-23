@@ -2,7 +2,6 @@ import React from 'react';
 import {
   AlertCircle,
   Info,
-  LoaderCircle,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -58,14 +57,14 @@ export default function NaturalLanguageSearchBar({
                 disabled={loading}
                 maxLength={300}
                 onChange={(e) => onQueryChange?.(e.target.value)}
-                placeholder="Describe your ideal room or flatmate..."
+                placeholder="Describe your ideal room or flatmate…"
                 type="text"
                 value={query}
               />
               {query && !loading ? (
                 <button
                   aria-label="Clear search description"
-                  className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-inset hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="absolute right-0.5 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-inset hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={onClear}
                   type="button"
                 >
@@ -74,30 +73,23 @@ export default function NaturalLanguageSearchBar({
               ) : null}
             </div>
             <Button
-              className="min-h-[44px] px-5 sm:shrink-0"
-              disabled={loading || query.trim().length < 3}
+              className="px-5 sm:shrink-0"
+              loading={loading}
+              loadingText="Understanding…"
+              disabled={query.trim().length < 3}
               type="submit"
             >
-              {loading ? (
-                <>
-                  <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-                  Understanding…
-                </>
-              ) : (
-                <>
-                  <Sparkles aria-hidden="true" className="size-4" />
-                  Search with AI
-                </>
-              )}
+              <Sparkles aria-hidden="true" className="size-4" />
+              Search with AI
             </Button>
           </div>
         </label>
 
         <div className="flex flex-wrap items-center gap-2" id="nl-search-hint">
-          <span className="text-xs font-medium text-muted-foreground">Try:</span>
+          <span className="text-sm font-medium text-muted-foreground">Try:</span>
           {EXAMPLE_QUERIES.map((example) => (
             <button
-              className="inline-flex min-h-[36px] items-center rounded-full border border-line bg-inset px-3 py-1 text-left text-xs font-medium text-foreground transition-colors hover:border-line-strong hover:bg-primary-tint hover:text-primary-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-line bg-inset px-3.5 py-1 text-left text-sm font-medium text-foreground transition-colors hover:border-line-strong hover:bg-primary-tint hover:text-primary-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               disabled={loading}
               key={example}
               onClick={() => {
@@ -123,9 +115,8 @@ export default function NaturalLanguageSearchBar({
           </div>
           {onSwitchToManual ? (
             <Button
-              className="min-h-[40px] shrink-0 bg-card text-foreground"
+              className="shrink-0 bg-card text-foreground"
               onClick={onSwitchToManual}
-              size="sm"
               type="button"
               variant="outline"
             >
@@ -146,7 +137,7 @@ export default function NaturalLanguageSearchBar({
             <div className="space-y-1">
               {notice ? <p className="leading-[1.5]">{notice}</p> : null}
               {ignoredPreferences.length > 0 ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   Not yet filterable (skipped): {ignoredPreferences.join(', ')}
                 </p>
               ) : null}
@@ -154,9 +145,8 @@ export default function NaturalLanguageSearchBar({
           </div>
           {onEditExtractedFilters && lastExtractedQuery ? (
             <Button
-              className="min-h-[40px] shrink-0"
+              className="shrink-0"
               onClick={onEditExtractedFilters}
-              size="sm"
               type="button"
               variant="outline"
             >

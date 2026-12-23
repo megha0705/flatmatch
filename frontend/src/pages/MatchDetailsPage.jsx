@@ -201,7 +201,7 @@ export default function MatchDetailsPage({
               <AlertCircle aria-hidden="true" className="size-5" />
             )}
           </div>
-          <h1 className="mt-3 font-display text-2xl font-bold leading-tight tracking-[-0.015em] text-foreground">
+          <h1 className="type-page-title mt-3">
             {title}
           </h1>
           <p className="mx-auto mt-2 max-w-[46ch] text-sm leading-6 text-muted-foreground">
@@ -369,7 +369,7 @@ export default function MatchDetailsPage({
                       </span>
                       <span className="flex items-center gap-2">
                         {toneLabel ? (
-                          <span className={cn('text-xs font-medium', tone.text)}>
+                          <span className={cn('text-sm font-medium', tone.text)}>
                             {toneLabel}
                           </span>
                         ) : null}
@@ -501,12 +501,6 @@ export default function MatchDetailsPage({
                     listing.rentPerPerson !== null && listing.rentPerPerson !== undefined
                       ? formatIndianPrice(listing.rentPerPerson)
                       : '';
-                  const roomMeta = [
-                    listing.locality,
-                    listing.roomType ? formatRoomType(listing.roomType) : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
                   const availability = listing.availableFrom
                     ? `Available ${formatDate(listing.availableFrom)}`
                     : 'Availability not set';
@@ -528,14 +522,21 @@ export default function MatchDetailsPage({
                       <div className="flex gap-3">
                         <RoomThumb listing={listing} />
                         <div className="min-w-0 flex-1">
-                          {roomMeta ? (
-                            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
-                              <MapPin
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0 text-primary-text"
-                              />
-                              <span className="min-w-0 break-words">{roomMeta}</span>
-                            </p>
+                          {listing.locality || listing.roomType ? (
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+                              {listing.locality ? (
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  <MapPin
+                                    aria-hidden="true"
+                                    className="size-3.5 shrink-0 text-primary-text"
+                                  />
+                                  <span className="min-w-0 break-words">{listing.locality}</span>
+                                </span>
+                              ) : null}
+                              {listing.roomType ? (
+                                <span>{formatRoomType(listing.roomType)}</span>
+                              ) : null}
+                            </div>
                           ) : null}
 
                           <p className="mt-1 break-words text-sm font-semibold leading-[1.45] text-foreground">
@@ -553,9 +554,11 @@ export default function MatchDetailsPage({
                             ) : null}
                           </p>
 
-                          <p className="mt-1 text-sm leading-[1.5] text-muted-foreground">
-                            {places.join(' · ')}
-                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm leading-[1.5] text-muted-foreground">
+                            {places.map((place) => (
+                              <span key={place}>{place}</span>
+                            ))}
+                          </div>
 
                           {listing.id && onViewRoom ? (
                             <Button

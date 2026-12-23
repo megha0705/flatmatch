@@ -55,6 +55,7 @@ export function InitialAvatar({ name = '', photoUrl = null, size = 'md' }) {
         src={photoUrl}
         alt={name || 'Profile avatar'}
         loading="lazy"
+        decoding="async"
         onError={() => setImgError(true)}
         className={cn(
           'shrink-0 rounded-full border border-line bg-inset object-cover',
@@ -121,13 +122,10 @@ export function BackButton({ label = 'Back', onClick, className = '' }) {
   );
 }
 
-export function PageHeading({ eyebrow, title, description, action }) {
+export function PageHeading({ title, description, action }) {
   return (
     <div className="mb-6 grid grid-cols-1 gap-4 sm:mb-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
       <div className="min-w-0">
-        {eyebrow ? (
-          <p className="mb-2 text-sm font-medium leading-5 text-primary-text">{eyebrow}</p>
-        ) : null}
         <h1 className="type-page-title break-words">{title}</h1>
         {description ? (
           <p className="type-lead mt-2 max-w-[58ch] text-muted-foreground">{description}</p>
@@ -306,7 +304,7 @@ export function ListingCard({
               <span className="type-price block text-[1.375rem] leading-7 text-foreground sm:text-2xl">
                 {rentLabel || 'Rent not set'}
               </span>
-              <span className="mt-0.5 block text-xs font-medium text-muted-foreground">
+              <span className="mt-0.5 block text-sm font-medium text-muted-foreground">
                 {rentLabel ? 'per month' : 'Monthly rent'}
               </span>
             </p>

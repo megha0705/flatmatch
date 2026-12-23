@@ -35,7 +35,8 @@ async function postForm(path, data, fallbackError) {
     } else if (errText) {
       try {
         const json = JSON.parse(errText);
-        errorMsg = json.message || json.detail || json.error || fallbackError;
+        const genericHttpError = ['Unauthorized', 'Bad Request', 'Forbidden', 'Not Found'].includes(json.error);
+        errorMsg = json.message || json.detail || (json.error && !genericHttpError ? json.error : fallbackError) || fallbackError;
       } catch {
         errorMsg = errText || `${fallbackError} (Error ${response.status})`;
       }

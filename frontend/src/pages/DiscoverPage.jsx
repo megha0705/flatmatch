@@ -844,7 +844,7 @@ export default function RoomieDiscoverView({
     <div>
       <PageHeading
         title="Find a room that fits."
-        description="Browse real rooms from verified accounts, with clear monthly prices and locations."
+        description="Browse real rooms with clear monthly prices and locations."
       />
 
       <Surface className="mb-6 p-4 sm:p-6">

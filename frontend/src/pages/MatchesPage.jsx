@@ -1,9 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
-  ArrowRight,
   Home,
-  Loader2,
   Lock,
   LogIn,
   RefreshCw,
@@ -15,6 +13,7 @@ import { getMatches } from '../api/matches';
 import { getPreferences } from '../api/preferences';
 import { Button } from '../components/ui/button';
 import MatchCard from '../components/matches/MatchCard';
+import { EmptyState } from '../components/common/Feedback';
 import { PageHeading, Surface } from '../components/common/SharedUI';
 
 const PAGE_SIZE = 20;
@@ -160,17 +159,11 @@ export default function RoomieMatchesView({
   return (
     <div>
       <PageHeading
-        eyebrow="Better together"
         title="Your flatmate matches"
         description="Every score comes with the reasons behind it: routine, habits, and budget."
         action={
           viewState === 'ready' ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={loadInitial}
-              className="min-h-[44px] rounded-lg"
-            >
+            <Button type="button" variant="outline" onClick={loadInitial}>
               <RefreshCw aria-hidden="true" /> Refresh
             </Button>
           ) : null
@@ -210,86 +203,98 @@ export default function RoomieMatchesView({
           </div>
         </div>
       ) : viewState === 'auth_error' ? (
-        <Surface className="mx-auto max-w-xl p-8 text-center space-y-4">
-          <div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary">
-            <Lock aria-hidden="true" />
-          </div>
-          <h2 className="text-xl font-semibold text-foreground">Sign in to view matches</h2>
-          <p className="text-sm text-muted-foreground">{errorMessage}</p>
-          <div className="flex flex-wrap justify-center gap-2 pt-2">
-            <Button onClick={onOpenAuth} className="min-h-[44px] rounded-lg">
-              <LogIn aria-hidden="true" /> Sign in
-            </Button>
-            {isAuthenticated ? (
-              <Button onClick={loadInitial} variant="outline" className="min-h-[44px] rounded-lg">
-                <RefreshCw aria-hidden="true" /> Retry
-              </Button>
-            ) : null}
-          </div>
+        <Surface className="mx-auto max-w-xl p-6 sm:p-8">
+          <EmptyState
+            icon={Lock}
+            title="Sign in to view matches"
+            description={errorMessage}
+            action={
+              <>
+                <Button onClick={onOpenAuth}>
+                  <LogIn aria-hidden="true" /> Sign in
+                </Button>
+                {isAuthenticated ? (
+                  <Button onClick={loadInitial} variant="outline">
+                    <RefreshCw aria-hidden="true" /> Retry
+                  </Button>
+                ) : null}
+              </>
+            }
+          />
         </Surface>
       ) : viewState === 'no_profile' ? (
-        <Surface className="mx-auto max-w-xl p-8 text-center space-y-4">
-          <div className="mx-auto grid size-12 place-items-center rounded-full bg-accent text-accent-foreground">
-            <User aria-hidden="true" />
-          </div>
-          <h2 className="text-xl font-semibold text-foreground">Complete your profile first</h2>
-          <p className="text-sm text-muted-foreground">
-            {errorMessage || 'Complete your profile so we can apply gender preferences and introduce you to compatible hosts.'}
-          </p>
-          <Button onClick={onGoToProfile} className="min-h-[44px] rounded-lg">
-            Complete profile <ArrowRight aria-hidden="true" />
-          </Button>
+        <Surface className="mx-auto max-w-xl p-6 sm:p-8">
+          <EmptyState
+            icon={User}
+            title="Complete your profile first"
+            description={
+              errorMessage ||
+              'Complete your profile so we can apply gender preferences and introduce you to compatible hosts.'
+            }
+            action={
+              <Button onClick={onGoToProfile}>
+                Complete profile
+              </Button>
+            }
+          />
         </Surface>
       ) : viewState === 'no_habits' ? (
-        <Surface className="mx-auto max-w-xl p-8 text-center space-y-4">
-          <div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary">
-            <SlidersHorizontal aria-hidden="true" />
-          </div>
-          <h2 className="text-xl font-semibold text-foreground">Set your habits &amp; budget</h2>
-          <p className="text-sm text-muted-foreground">
-            {errorMessage || 'Share your sleep routine, cleanliness, and monthly budget so we can rank compatible hosts with rooms in your range.'}
-          </p>
-          <Button onClick={onGoToLifestyle} className="min-h-[44px] rounded-lg">
-            Fill in my habits <ArrowRight aria-hidden="true" />
-          </Button>
+        <Surface className="mx-auto max-w-xl p-6 sm:p-8">
+          <EmptyState
+            icon={SlidersHorizontal}
+            title="Set your habits & budget"
+            description={
+              errorMessage ||
+              'Share your sleep routine, cleanliness, and monthly budget so we can rank compatible hosts with rooms in your range.'
+            }
+            action={
+              <Button onClick={onGoToLifestyle}>
+                Fill in my habits
+              </Button>
+            }
+          />
         </Surface>
       ) : viewState === 'host_mode' ? (
-        <Surface className="mx-auto max-w-xl p-8 text-center space-y-4">
-          <div className="mx-auto grid size-12 place-items-center rounded-full bg-secondary text-secondary-foreground">
-            <Home aria-hidden="true" />
-          </div>
-          <h2 className="text-xl font-semibold text-foreground">You&apos;re set as a host</h2>
-          <p className="text-sm text-muted-foreground">
-            Your preferences are currently saved as &ldquo;I have a room&rdquo;. Matches are for people looking for a room; update your living preferences if you&apos;re seeking a room.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 pt-1">
-            <Button onClick={onGoToListings} className="min-h-[44px] rounded-lg">
-              Manage my listings
-            </Button>
-            <Button onClick={onGoToLifestyle} variant="outline" className="min-h-[44px] rounded-lg">
-              Update lifestyle &amp; budget
-            </Button>
-          </div>
+        <Surface className="mx-auto max-w-xl p-6 sm:p-8">
+          <EmptyState
+            icon={Home}
+            title="You're set as a host"
+            description="Your preferences are currently saved as “I have a room”. Matches are for people looking for a room; update your living preferences if you're seeking a room."
+            action={
+              <>
+                <Button onClick={onGoToListings}>Manage my listings</Button>
+                <Button onClick={onGoToLifestyle} variant="outline">
+                  Update lifestyle &amp; budget
+                </Button>
+              </>
+            }
+          />
         </Surface>
       ) : viewState === 'error' ? (
-        <Surface className="mx-auto max-w-xl p-8 text-center space-y-4">
-          <AlertCircle className="mx-auto size-8 text-destructive" aria-hidden="true" />
-          <h2 className="text-lg font-semibold text-foreground">Unable to load matches</h2>
-          <p className="text-sm text-muted-foreground">{errorMessage}</p>
-          <Button onClick={loadInitial} className="min-h-[44px] rounded-lg">
-            <RefreshCw aria-hidden="true" /> Retry
-          </Button>
+        <Surface className="mx-auto max-w-xl p-6 sm:p-8">
+          <EmptyState
+            icon={AlertCircle}
+            title="Unable to load matches"
+            description={errorMessage}
+            action={
+              <Button onClick={loadInitial}>
+                <RefreshCw aria-hidden="true" /> Retry
+              </Button>
+            }
+          />
         </Surface>
       ) : matches.length === 0 ? (
-        <Surface className="mx-auto max-w-xl p-8 text-center space-y-4">
-          <Users className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-          <h2 className="text-xl font-semibold text-foreground">No matches yet</h2>
-          <p className="text-sm text-muted-foreground">
-            Matches need a host with an open room in your budget. Try widening your budget or reducing your must-haves.
-          </p>
-          <Button onClick={onGoToLifestyle} className="min-h-[44px] rounded-lg">
-            Adjust habits &amp; budget <ArrowRight aria-hidden="true" />
-          </Button>
+        <Surface className="mx-auto max-w-xl p-6 sm:p-8">
+          <EmptyState
+            icon={Users}
+            title="No matches yet"
+            description="Matches need a host with an open room in your budget. Try widening your budget or reducing your must-haves."
+            action={
+              <Button onClick={onGoToLifestyle}>
+                Adjust habits &amp; budget
+              </Button>
+            }
+          />
         </Surface>
       ) : (
         <>
@@ -334,18 +339,12 @@ export default function RoomieMatchesView({
               <Button
                 type="button"
                 variant="outline"
-                disabled={loadingMore}
+                loading={loadingMore}
+                loadingText="Loading more…"
                 onClick={handleLoadMore}
-                className="min-h-[44px] rounded-lg px-8"
+                className="px-8"
               >
-                {loadingMore ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                    Loading more...
-                  </>
-                ) : (
-                  'Load more matches'
-                )}
+                Load more matches
               </Button>
             </div>
           ) : null}
