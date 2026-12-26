@@ -8,9 +8,11 @@
 - If these rules conflict with the code, trust the code and tell me.
 
 ## Honesty rules (never break)
-- Only auth, profile, preferences, matches and listings APIs exist. Anything else ( chat,
-  habits and budget, roommate pact, contacting an owner, saved listings) must be
-  hidden or shown as a clearly disabled "Coming soon". It must never look functional.
+- Only auth, profile, preferences, matches, listings and room requests APIs exist.
+  Chat, roommate pact, saved listings and other unbuilt features must be hidden or
+  shown as a clearly disabled "Coming soon". They must never look functional.
+  Only hosts can receive incoming room requests; seekers can send requests and
+  track their outgoing request statuses.
 - No hard-coded sample data, fake counts or fake badges in real code paths.
 - The "Verified" badge means email ownership only. Label it "Email verified".
 - Never show raw enum values (ANY, PRIVATE_ROOM, SEMI_FURNISHED, and so on).
@@ -51,6 +53,20 @@
   no habits ("Fill in your habits and budget first"), or is a host ("Matches are for people
   looking for a room..."). 404 on a single match means it no longer exists. Show the 400
   messages to the user and route them to the right screen.
+
+- Room requests (authenticated):
+  - POST /api/requests with { listingId, message? } sends a request as a seeker to the
+    listing host. Returns 201 with id, listingId, listingTitle, senderId, senderName,
+    senderPhotoUrl, senderAge, senderOccupation, senderEmailVerified, receiverId, message,
+    status (PENDING | ACCEPTED | DECLINED | CANCELLED), createdAt, updatedAt, respondedAt.
+  - PUT /api/requests/{id}/accept and PUT /api/requests/{id}/decline are host-only
+    recipient actions on PENDING requests; both return the updated request.
+  - GET /api/requests/incoming (hosts only) and GET /api/requests/outgoing (seekers track
+    what they sent) accept page and size (max 50) and return the standard page shape.
+  - Only hosts receive incoming requests. Seekers must not have an incoming request nav
+    item; they only get request actions from a room detail page and sent status feedback.
+  - Errors: 401 unauthenticated, 403 wrong mode/blocked/not recipient, 404 missing request
+    or listing, 409 duplicate pending request or unavailable listing/non-pending update.
 ## Formatting
 - Money: Intl en-IN, for example ₹1,50,000. Dates: "1 Dec 2026".
 - Correct pluralisation ("1 spot open", "2 spots open").

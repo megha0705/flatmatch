@@ -10,10 +10,13 @@ import {
   MessageSquare,
   Navigation,
   RefreshCw,
+  Send,
 } from 'lucide-react';
 import { reverseGeocode } from '../api/geocoding';
 import { getListingById } from '../api/listings';
+import { getOutgoingRequests, sendRequest } from '../api/requests';
 import LeafletMap from '../components/common/LeafletMap';
+import { InlineNotice } from '../components/common/Feedback';
 import {
   BackButton,
   EmailVerifiedPill,
@@ -21,8 +24,10 @@ import {
   ListingStatusBadge,
   Surface,
 } from '../components/common/SharedUI';
+import RequestStatusBadge from '../components/requests/RequestStatusBadge';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
 import { cn } from '../utils/cn';
 import {
   formatCity,
@@ -54,6 +59,8 @@ export default function RoomDetailsPage({
   listingId,
   workLocation = null,
   isAuthenticated = false,
+  mode = null,
+  onRequestSent,
   onBack,
   backLabel = 'Back',
   onRequireLogin,
@@ -66,6 +73,11 @@ export default function RoomDetailsPage({
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [failedPhotoUrls, setFailedPhotoUrls] = useState({});
   const [reverseAddress, setReverseAddress] = useState('');
+  const [requestMessage, setRequestMessage] = useState('');
+  const [sendingRequest, setSendingRequest] = useState(false);
+  const [requestError, setRequestError] = useState('');
+  const [myRequest, setMyRequest] = useState(null);
+  const [requestStatusLoading, setRequestStatusLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -76,6 +88,11 @@ export default function RoomDetailsPage({
     setActivePhotoIdx(0);
     setFailedPhotoUrls({});
     setReverseAddress('');
+    setRequestMessage('');
+    setSendingRequest(false);
+    setRequestError('');
+    setMyRequest(null);
+    setRequestStatusLoading(false);
 
     if (!listingId) {
       setLoadState('error');
@@ -128,6 +145,75 @@ export default function RoomDetailsPage({
       active = false;
     };
   }, [loadState, listing]);
+
+  useEffect(() => {
+    if (
+      loadState !== 'ready' ||
+      !listing ||
+      !isAuthenticated ||
+      mode !== 'NEED_ROOM' ||
+      listing.ownedByMe
+    ) {
+      setMyRequest(null);
+      setRequestStatusLoading(false);
+      return undefined;
+    }
+
+    let active = true;
+    setRequestStatusLoading(true);
+    getOutgoingRequests(0, 50)
+      .then((data) => {
+        if (!active) return;
+        const content = Array.isArray(data.content) ? data.content : [];
+        const existing = content.find(
+          (request) => request && request.listingId === listing.id
+        );
+        setMyRequest(existing || null);
+      })
+      .catch(() => {
+        if (active) setMyRequest(null);
+      })
+      .finally(() => {
+        if (active) setRequestStatusLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadState, listing, isAuthenticated, mode]);
+
+  const handleSendRequest = async (event) => {
+    event.preventDefault();
+    if (!listing || sendingRequest) return;
+    setSendingRequest(true);
+    setRequestError('');
+    try {
+      const created = await sendRequest(listing.id, requestMessage);
+      setMyRequest(created);
+      setRequestMessage('');
+      if (onRequestSent) onRequestSent(created);
+    } catch (err) {
+      setRequestError(err?.message || 'Could not send your request.');
+      if (err?.status === 409) {
+        try {
+          const data = await getOutgoingRequests(0, 50);
+          const content = Array.isArray(data.content) ? data.content : [];
+          const existing = content.find(
+            (request) =>
+              request && request.listingId === listing.id && request.status === 'PENDING'
+          );
+          if (existing) {
+            setMyRequest(existing);
+            setRequestError('');
+          }
+        } catch {
+          // keep the original error visible
+        }
+      }
+    } finally {
+      setSendingRequest(false);
+    }
+  };
 
   const backAction = <BackButton label={backLabel} onClick={onBack} />;
 
@@ -322,6 +408,17 @@ export default function RoomDetailsPage({
   const locationLine = [listing.locality, formatCity(listing.city)].filter(Boolean).join(', ');
   const title = listing.title || 'Room details';
   const showStatusBadge = listing.status && listing.status !== 'ACTIVE';
+  const isOwnListing = Boolean(listing.ownedByMe);
+  const isSeeker = mode === 'NEED_ROOM';
+  const isRequestable =
+    listing.status === 'ACTIVE' &&
+    listing.spotsAvailable !== null &&
+    listing.spotsAvailable !== undefined &&
+    Number(listing.spotsAvailable) > 0;
+  const lockedRequest =
+    myRequest &&
+    (myRequest.status === 'PENDING' || myRequest.status === 'ACCEPTED');
+  const previousDeclined = myRequest?.status === 'DECLINED';
 
   return (
     <div className="min-w-0">
@@ -635,13 +732,114 @@ export default function RoomDetailsPage({
                 </div>
               </dl>
 
-              <Button className="mt-4 w-full" disabled type="button" variant="outline">
-                <MessageSquare aria-hidden="true" />
-                Contact host (coming soon)
-              </Button>
-              <p className="mt-2 text-center text-sm leading-5 text-muted-foreground">
-                Direct messaging is not available yet.
-              </p>
+              <div className="mt-4 border-t border-line pt-4">
+                {isOwnListing ? (
+                  <p className="rounded-inset bg-inset p-3 text-sm leading-[1.55] text-muted-foreground">
+                    This is your listing. Incoming requests appear in your host room requests
+                    page.
+                  </p>
+                ) : mode === 'HAVE_ROOM' ? (
+                  <p className="rounded-inset bg-inset p-3 text-sm leading-[1.55] text-muted-foreground">
+                    Requests are sent by people looking for a room. Switch to seeking a room to
+                    request a stay here.
+                  </p>
+                ) : !isAuthenticated ? (
+                  <Button className="w-full" onClick={onRequireLogin} type="button">
+                    <LogIn aria-hidden="true" /> Sign in to request
+                  </Button>
+                ) : isSeeker ? (
+                  requestStatusLoading && !myRequest ? (
+                    <div aria-busy="true" className="rounded-inset bg-inset p-4">
+                      <span className="sr-only">Checking your request status…</span>
+                      <div className="h-4 w-28 animate-pulse rounded bg-muted" />
+                      <div className="mt-2 h-4 w-full animate-pulse rounded bg-muted" />
+                    </div>
+                  ) : lockedRequest ? (
+                    <div className="rounded-inset border border-line bg-inset p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-display text-base font-semibold leading-6 text-foreground">
+                          {myRequest.status === 'PENDING'
+                            ? 'Request pending'
+                            : 'Request accepted'}
+                        </p>
+                        <RequestStatusBadge status={myRequest.status} />
+                      </div>
+                      <p className="mt-2 text-sm leading-[1.55] text-muted-foreground">
+                        {myRequest.status === 'PENDING'
+                          ? `Sent ${formatDate(myRequest.createdAt)}. The host has not responded yet.`
+                          : `Accepted${myRequest.respondedAt ? ` on ${formatDate(myRequest.respondedAt)}` : ''}. Chat unlocks when messaging is available.`}
+                      </p>
+                      {myRequest.status === 'ACCEPTED' ? (
+                        <Button className="mt-3 w-full" disabled type="button" variant="outline">
+                          <MessageSquare aria-hidden="true" /> Chat (coming soon)
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <form className="space-y-3" onSubmit={handleSendRequest}>
+                      <div>
+                        <h3 className="font-display text-base font-semibold leading-6 text-foreground">
+                          {previousDeclined ? 'Send a new request' : 'Request to stay'}
+                        </h3>
+                        <p className="mt-1 text-sm leading-[1.55] text-muted-foreground">
+                          Ask the host about this room. Only the host can accept or decline your
+                          request.
+                        </p>
+                      </div>
+                      {previousDeclined ? (
+                        <InlineNotice tone="warning">
+                          Your previous request was declined. You can send a new request if the
+                          room still suits you.
+                        </InlineNotice>
+                      ) : null}
+                      {!isRequestable ? (
+                        <InlineNotice tone="warning">
+                          This room is not accepting new requests right now.
+                        </InlineNotice>
+                      ) : null}
+                      <div>
+                        <label
+                          className="type-label text-foreground"
+                          htmlFor="room-request-message"
+                        >
+                          Message to host (optional)
+                        </label>
+                        <Textarea
+                          className="mt-1.5 min-h-[104px]"
+                          disabled={sendingRequest || !isRequestable}
+                          id="room-request-message"
+                          maxLength={1000}
+                          onChange={(event) => setRequestMessage(event.target.value)}
+                          placeholder="Introduce yourself and share anything the host should know."
+                          value={requestMessage}
+                        />
+                        <p className="mt-1 text-right text-xs text-muted-foreground">
+                          {requestMessage.length}/1000
+                        </p>
+                      </div>
+                      {requestError ? (
+                        <InlineNotice tone="danger">{requestError}</InlineNotice>
+                      ) : null}
+                      <Button
+                        className="w-full"
+                        disabled={!isRequestable}
+                        loading={sendingRequest}
+                        loadingText="Sending request…"
+                        type="submit"
+                      >
+                        <Send aria-hidden="true" /> Send request
+                      </Button>
+                      <p className="text-center text-xs leading-5 text-muted-foreground">
+                        Your request goes to the listing host.
+                      </p>
+                    </form>
+                  )
+                ) : (
+                  <p className="rounded-inset bg-inset p-3 text-sm leading-[1.55] text-muted-foreground">
+                    Choose “Looking for a room” in Lifestyle &amp; budget to send room requests.
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="pt-1 lg:border-t lg:border-line lg:pt-5">

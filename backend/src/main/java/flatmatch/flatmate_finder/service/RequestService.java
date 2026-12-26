@@ -5,6 +5,7 @@ import flatmatch.flatmate_finder.dto.RequestResponse;
 import flatmatch.flatmate_finder.dto.SendRequest;
 import flatmatch.flatmate_finder.entity.Listing;
 import flatmatch.flatmate_finder.entity.MatchRequest;
+import flatmatch.flatmate_finder.entity.Profile;
 import flatmatch.flatmate_finder.entity.User;
 import flatmatch.flatmate_finder.entity.enums.ListingStatus;
 import flatmatch.flatmate_finder.entity.enums.LookingFor;
@@ -12,6 +13,7 @@ import flatmatch.flatmate_finder.entity.enums.RequestStatus;
 import flatmatch.flatmate_finder.repository.BlockRepository;
 import flatmatch.flatmate_finder.repository.ListingRepository;
 import flatmatch.flatmate_finder.repository.MatchRequestRepository;
+import flatmatch.flatmate_finder.repository.ProfileRepository;
 import flatmatch.flatmate_finder.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,7 +25,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +43,7 @@ public class RequestService {
     private final UserRepository userRepository;
     private final ListingRepository listingRepository;
     private final BlockRepository blockRepository;
+    private final ProfileRepository profileRepository;
     private final UserLocationResolver locationResolver;
 
     // ---------- send ----------
@@ -84,7 +93,7 @@ public class RequestService {
             // The partial unique index catches concurrent duplicate sends.
             throw conflict("A pending request already exists for this listing");
         }
-        return toResponse(request);
+        return toResponse(request, profileRepository.findById(sender.getId()).orElse(null));
     }
 
     // ---------- respond ----------
@@ -113,7 +122,7 @@ public class RequestService {
 
         request.setStatus(RequestStatus.ACCEPTED);
         request.setRespondedAt(Instant.now());
-        return toResponse(matchRequestRepository.saveAndFlush(request));
+        return toResponse(matchRequestRepository.saveAndFlush(request), senderProfile(request));
     }
 
     @Transactional
@@ -125,7 +134,7 @@ public class RequestService {
 
         request.setStatus(RequestStatus.DECLINED);
         request.setRespondedAt(Instant.now());
-        return toResponse(matchRequestRepository.saveAndFlush(request));
+        return toResponse(matchRequestRepository.saveAndFlush(request), senderProfile(request));
     }
 
     // ---------- list ----------
@@ -133,15 +142,18 @@ public class RequestService {
     @Transactional(readOnly = true)
     public PageResponse<RequestResponse> incoming(String email, int page, int size) {
         User me = currentUser(email);
+        if (locationResolver.effectiveLookingFor(me) != LookingFor.HAVE_ROOM) {
+            throw forbidden("Only hosts can receive room requests");
+        }
         Page<MatchRequest> requests = matchRequestRepository.findIncoming(me.getId(), pageable(page, size));
-        return PageResponse.of(requests, requests.getContent().stream().map(this::toResponse).toList());
+        return toPageResponse(requests);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<RequestResponse> outgoing(String email, int page, int size) {
         User me = currentUser(email);
         Page<MatchRequest> requests = matchRequestRepository.findOutgoing(me.getId(), pageable(page, size));
-        return PageResponse.of(requests, requests.getContent().stream().map(this::toResponse).toList());
+        return toPageResponse(requests);
     }
 
     // ---------- chat gate ----------
@@ -210,11 +222,46 @@ public class RequestService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private RequestResponse toResponse(MatchRequest request) {
+    private Profile senderProfile(MatchRequest request) {
+        if (request.getFromUser() == null || request.getFromUser().getId() == null) {
+            return null;
+        }
+        return profileRepository.findById(request.getFromUser().getId()).orElse(null);
+    }
+
+    private PageResponse<RequestResponse> toPageResponse(Page<MatchRequest> requests) {
+        List<MatchRequest> content = requests.getContent();
+        Set<UUID> senderIds = content.stream()
+                .map(request -> request.getFromUser() != null ? request.getFromUser().getId() : null)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, Profile> profiles = senderIds.isEmpty()
+                ? Map.of()
+                : profileRepository.findAllById(senderIds).stream()
+                        .collect(Collectors.toMap(Profile::getUserId, Function.identity()));
+        List<RequestResponse> mapped = content.stream()
+                .map(request -> {
+                    UUID senderId = request.getFromUser() != null
+                            ? request.getFromUser().getId()
+                            : null;
+                    return toResponse(request, senderId != null ? profiles.get(senderId) : null);
+                })
+                .toList();
+        return PageResponse.of(requests, mapped);
+    }
+
+    private RequestResponse toResponse(MatchRequest request, Profile senderProfile) {
         return RequestResponse.builder()
                 .id(request.getId())
                 .listingId(request.getListing() != null ? request.getListing().getId() : null)
+                .listingTitle(request.getListing() != null ? request.getListing().getTitle() : null)
                 .senderId(request.getFromUser() != null ? request.getFromUser().getId() : null)
+                .senderName(senderProfile != null ? senderProfile.getName() : null)
+                .senderPhotoUrl(senderProfile != null ? senderProfile.getPhotoUrl() : null)
+                .senderAge(senderProfile != null ? senderProfile.getAge() : null)
+                .senderOccupation(senderProfile != null ? senderProfile.getOccupation() : null)
+                .senderEmailVerified(request.getFromUser() != null
+                        && request.getFromUser().isEmailVerified())
                 .receiverId(request.getToUser() != null ? request.getToUser().getId() : null)
                 .message(request.getIntroMessage())
                 .status(request.getStatus())

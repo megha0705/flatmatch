@@ -59,6 +59,18 @@ export const FACTOR_TONE_LABELS = {
   WARNING: 'Heads up',
 };
 
+export const REQUEST_STATUS_LABELS = {
+  PENDING: 'Pending',
+  ACCEPTED: 'Accepted',
+  DECLINED: 'Declined',
+  CANCELLED: 'Cancelled',
+};
+
+export function formatRequestStatus(val) {
+  if (!val) return '';
+  return REQUEST_STATUS_LABELS[val] || capitalizeWords(String(val).replace(/_/g, ' '));
+}
+
 export function formatMatchBand(val) {
   if (!val) return '';
   return MATCH_BAND_LABELS[val] || capitalizeWords(String(val).replace(/_/g, ' '));

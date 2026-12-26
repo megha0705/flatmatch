@@ -5,13 +5,16 @@ import flatmatch.flatmate_finder.dto.RequestResponse;
 import flatmatch.flatmate_finder.dto.SendRequest;
 import flatmatch.flatmate_finder.entity.Listing;
 import flatmatch.flatmate_finder.entity.MatchRequest;
+import flatmatch.flatmate_finder.entity.Profile;
 import flatmatch.flatmate_finder.entity.User;
 import flatmatch.flatmate_finder.entity.enums.ListingStatus;
 import flatmatch.flatmate_finder.entity.enums.LookingFor;
+import flatmatch.flatmate_finder.entity.enums.Occupation;
 import flatmatch.flatmate_finder.entity.enums.RequestStatus;
 import flatmatch.flatmate_finder.repository.BlockRepository;
 import flatmatch.flatmate_finder.repository.ListingRepository;
 import flatmatch.flatmate_finder.repository.MatchRequestRepository;
+import flatmatch.flatmate_finder.repository.ProfileRepository;
 import flatmatch.flatmate_finder.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,6 +56,8 @@ class RequestServiceTest {
     @Mock
     private BlockRepository blockRepository;
     @Mock
+    private ProfileRepository profileRepository;
+    @Mock
     private UserLocationResolver locationResolver;
 
     @InjectMocks
@@ -62,6 +68,14 @@ class RequestServiceTest {
     @Test
     void sendCreatesPendingRequestForListingOwner() {
         User seeker = user(SEEKER_EMAIL, LookingFor.NEED_ROOM);
+        seeker.setEmailVerified(true);
+        Profile seekerProfile = Profile.builder()
+                .userId(seeker.getId())
+                .name("Asha Rao")
+                .age((short) 26)
+                .occupation(Occupation.WORKING)
+                .photoUrl("https://example.com/asha.jpg")
+                .build();
         User host = user(HOST_EMAIL, LookingFor.HAVE_ROOM);
         Listing listing = listing(host, ListingStatus.ACTIVE, (short) 1);
         Instant now = Instant.parse("2026-12-26T10:00:00Z");
@@ -80,11 +94,18 @@ class RequestServiceTest {
             saved.setUpdatedAt(now);
             return saved;
         });
+        when(profileRepository.findById(seeker.getId())).thenReturn(Optional.of(seekerProfile));
 
         RequestResponse response = requestService.send(
                 SEEKER_EMAIL, new SendRequest(listing.getId(), "  Hi, is this room available?  "));
 
         assertEquals(seeker.getId(), response.getSenderId());
+        assertEquals("Asha Rao", response.getSenderName());
+        assertEquals("https://example.com/asha.jpg", response.getSenderPhotoUrl());
+        assertEquals((short) 26, response.getSenderAge());
+        assertEquals(Occupation.WORKING, response.getSenderOccupation());
+        assertTrue(response.isSenderEmailVerified());
+        assertEquals(listing.getTitle(), response.getListingTitle());
         assertEquals(host.getId(), response.getReceiverId());
         assertEquals(listing.getId(), response.getListingId());
         assertEquals("Hi, is this room available?", response.getMessage());
@@ -434,21 +455,48 @@ class RequestServiceTest {
         User host = user(HOST_EMAIL, LookingFor.HAVE_ROOM);
         Listing listing = listing(host, ListingStatus.ACTIVE, (short) 1);
         MatchRequest incoming = request(seeker, host, listing, RequestStatus.PENDING);
+        Profile seekerProfile = Profile.builder()
+                .userId(seeker.getId())
+                .name("Asha Rao")
+                .age((short) 26)
+                .occupation(Occupation.WORKING)
+                .build();
         PageRequest pageable = PageRequest.of(0, 20);
 
         when(userRepository.findByEmailIgnoreCase(HOST_EMAIL)).thenReturn(Optional.of(host));
+        when(locationResolver.effectiveLookingFor(host)).thenReturn(LookingFor.HAVE_ROOM);
         when(matchRequestRepository.findIncoming(host.getId(), pageable))
                 .thenReturn(new PageImpl<>(List.of(incoming), pageable, 1));
+        when(profileRepository.findAllById(Set.of(seeker.getId())))
+                .thenReturn(List.of(seekerProfile));
 
         PageResponse<RequestResponse> response = requestService.incoming(HOST_EMAIL, 0, 20);
 
         assertEquals(1, response.getContent().size());
-        assertEquals(incoming.getId(), response.getContent().get(0).getId());
-        assertEquals(seeker.getId(), response.getContent().get(0).getSenderId());
-        assertEquals(host.getId(), response.getContent().get(0).getReceiverId());
+        RequestResponse item = response.getContent().get(0);
+        assertEquals(incoming.getId(), item.getId());
+        assertEquals(seeker.getId(), item.getSenderId());
+        assertEquals("Asha Rao", item.getSenderName());
+        assertEquals("Sunny room near metro", item.getListingTitle());
+        assertEquals(Occupation.WORKING, item.getSenderOccupation());
+        assertEquals(host.getId(), item.getReceiverId());
         assertEquals(0, response.getPage());
         assertEquals(20, response.getSize());
         assertEquals(1, response.getTotalElements());
+    }
+
+    @Test
+    void incomingRejectsNonHostUser() {
+        User seeker = user(SEEKER_EMAIL, LookingFor.NEED_ROOM);
+
+        when(userRepository.findByEmailIgnoreCase(SEEKER_EMAIL)).thenReturn(Optional.of(seeker));
+        when(locationResolver.effectiveLookingFor(seeker)).thenReturn(LookingFor.NEED_ROOM);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> requestService.incoming(SEEKER_EMAIL, 0, 20));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(matchRequestRepository, never()).findIncoming(any(), any());
     }
 
     @Test
@@ -523,6 +571,7 @@ class RequestServiceTest {
         return Listing.builder()
                 .id(UUID.randomUUID())
                 .owner(owner)
+                .title("Sunny room near metro")
                 .status(status)
                 .spotsAvailable(spotsAvailable)
                 .build();

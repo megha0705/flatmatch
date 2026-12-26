@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { ListingCard, SectionHeading, Surface } from '../components/common/SharedUI';
 import MatchCard from '../components/matches/MatchCard';
+import SentRequestsSection from '../components/requests/SentRequestsSection';
 import { Button } from '../components/ui/button';
 import { formatBudgetRange, formatCity } from '../utils/formatters';
 import { DEFAULT_RADIUS_KM } from '../utils/geo';
@@ -24,6 +25,8 @@ import { cn } from '../utils/cn';
 
 export default function SeekerOverviewPage({
   isAuthenticated,
+  mode = null,
+  requestsRefreshKey = 0,
   profile,
   preferences,
   locationSetup,
@@ -355,6 +358,13 @@ export default function SeekerOverviewPage({
           </Surface>
         </section>
       ) : null}
+
+      <SentRequestsSection
+        isAuthenticated={isAuthenticated}
+        mode={mode}
+        refreshKey={requestsRefreshKey}
+        onViewRoom={onViewRoom}
+      />
 
       <section>
         <SectionHeading

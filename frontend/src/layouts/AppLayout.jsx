@@ -19,6 +19,7 @@ import { getLocationSetup } from '../api/location';
 import { getMatches } from '../api/matches';
 import { getPreferences } from '../api/preferences';
 import { getProfile } from '../api/profile';
+import { acceptRequest, declineRequest, getIncomingRequests } from '../api/requests';
 import AuthDialog from '../components/auth/AuthDialog';
 import { InlineNotice, Skeleton } from '../components/common/Feedback';
 import AccountMenu from '../components/shell/AccountMenu';
@@ -30,6 +31,7 @@ import { Button } from '../components/ui/button';
 import DiscoverPage from '../pages/DiscoverPage';
 import HostListingsPage from '../pages/HostListingsPage';
 import HostOverviewPage from '../pages/HostOverviewPage';
+import HostRequestsPage from '../pages/HostRequestsPage';
 import LifestylePage from '../pages/LifestylePage';
 import ListingFormPage from '../pages/ListingFormPage';
 import MatchesPage from '../pages/MatchesPage';
@@ -39,6 +41,8 @@ import ProfilePage from '../pages/ProfilePage';
 import RoomDetailsPage from '../pages/RoomDetailsPage';
 import SeekerOverviewPage from '../pages/SeekerOverviewPage';
 import { DEFAULT_RADIUS_KM } from '../utils/geo';
+
+const INCOMING_REQUESTS_PAGE_SIZE = 10;
 
 function getInitialValidSession() {
   const token = getToken();
@@ -79,11 +83,19 @@ export default function AppLayout() {
   const [overviewMatchesError, setOverviewMatchesError] = useState('');
   const [matchesCount, setMatchesCount] = useState(null);
   const [matchesRefreshKey, setMatchesRefreshKey] = useState(0);
+  const [requestsRefreshKey, setRequestsRefreshKey] = useState(0);
 
   const [myListings, setMyListings] = useState([]);
   const [myListingsLoading, setMyListingsLoading] = useState(false);
   const [myListingsError, setMyListingsError] = useState('');
   const [editingListing, setEditingListing] = useState(null);
+
+  const [incomingRequests, setIncomingRequests] = useState([]);
+  const [incomingRequestsLoading, setIncomingRequestsLoading] = useState(false);
+  const [incomingRequestsError, setIncomingRequestsError] = useState('');
+  const [incomingRequestsPage, setIncomingRequestsPage] = useState(0);
+  const [incomingRequestsTotalPages, setIncomingRequestsTotalPages] = useState(0);
+  const [incomingRequestsTotalElements, setIncomingRequestsTotalElements] = useState(0);
 
   const [detailStack, setDetailStack] = useState([]);
   const detailKeyRef = useRef(0);
@@ -151,7 +163,14 @@ export default function AppLayout() {
     setOverviewMatchesError('');
     setOverviewMatchesLoading(false);
     setMatchesCount(null);
+    setRequestsRefreshKey(0);
     setEditingListing(null);
+    setIncomingRequests([]);
+    setIncomingRequestsLoading(false);
+    setIncomingRequestsError('');
+    setIncomingRequestsPage(0);
+    setIncomingRequestsTotalPages(0);
+    setIncomingRequestsTotalElements(0);
     setDetailStack([]);
     pendingScrollRef.current = null;
     setActiveView('overview');
@@ -216,7 +235,7 @@ export default function AppLayout() {
       setActiveView('overview');
     } else if (
       portalMode === 'seeker' &&
-      ['listings', 'create-listing', 'edit-listing'].includes(activeView)
+      ['listings', 'create-listing', 'edit-listing', 'requests'].includes(activeView)
     ) {
       setActiveView('overview');
     } else if (portalMode === 'host' && ['discover', 'matches'].includes(activeView)) {
@@ -296,6 +315,54 @@ export default function AppLayout() {
     }
   }, []);
 
+  const loadIncomingRequests = useCallback(async (page = 0) => {
+    const token = getToken();
+    if (!token || isTokenExpired(token)) {
+      setIncomingRequests([]);
+      setIncomingRequestsLoading(false);
+      setIncomingRequestsPage(0);
+      setIncomingRequestsTotalPages(0);
+      setIncomingRequestsTotalElements(0);
+      return;
+    }
+    setIncomingRequestsLoading(true);
+    setIncomingRequestsError('');
+    try {
+      const res = await getIncomingRequests(page, INCOMING_REQUESTS_PAGE_SIZE);
+      const content = Array.isArray(res.content) ? res.content : [];
+      setIncomingRequests(content);
+      setIncomingRequestsPage(typeof res.page === 'number' ? res.page : page);
+      setIncomingRequestsTotalPages(
+        typeof res.totalPages === 'number' ? res.totalPages : 0
+      );
+      setIncomingRequestsTotalElements(
+        typeof res.totalElements === 'number' ? res.totalElements : content.length
+      );
+    } catch (err) {
+      setIncomingRequestsError(err?.message || 'Unable to load room requests.');
+    } finally {
+      setIncomingRequestsLoading(false);
+    }
+  }, []);
+
+  const handleAcceptRequest = useCallback(async (requestId) => {
+    const updated = await acceptRequest(requestId);
+    setIncomingRequests((prev) =>
+      prev.map((request) => (request.id === updated.id ? updated : request))
+    );
+    setNotice('Request accepted. Chat will be available soon.');
+    return updated;
+  }, []);
+
+  const handleDeclineRequest = useCallback(async (requestId) => {
+    const updated = await declineRequest(requestId);
+    setIncomingRequests((prev) =>
+      prev.map((request) => (request.id === updated.id ? updated : request))
+    );
+    setNotice('Request declined.');
+    return updated;
+  }, []);
+
   const loadOverviewMatches = useCallback(async () => {
     if (!isAuthenticated || !profile || !preferences || effectiveMode !== 'NEED_ROOM') {
       setOverviewMatches([]);
@@ -339,6 +406,19 @@ export default function AppLayout() {
   useEffect(() => {
     loadOverviewMatches();
   }, [loadOverviewMatches, matchesRefreshKey]);
+
+  useEffect(() => {
+    if (isAuthenticated && effectiveMode === 'HAVE_ROOM') {
+      loadIncomingRequests(0);
+    } else {
+      setIncomingRequests([]);
+      setIncomingRequestsLoading(false);
+      setIncomingRequestsError('');
+      setIncomingRequestsPage(0);
+      setIncomingRequestsTotalPages(0);
+      setIncomingRequestsTotalElements(0);
+    }
+  }, [isAuthenticated, effectiveMode, loadIncomingRequests]);
 
   const openAuth = (mode = 'login') => {
     setAuthMode(mode);
@@ -545,6 +625,25 @@ export default function AppLayout() {
       );
     }
 
+    if (activeView === 'requests' && portalMode === 'host') {
+      return (
+        <HostRequestsPage
+          requests={incomingRequests}
+          loading={incomingRequestsLoading}
+          error={incomingRequestsError}
+          page={incomingRequestsPage}
+          totalPages={incomingRequestsTotalPages}
+          totalElements={incomingRequestsTotalElements}
+          onRetry={() => loadIncomingRequests(incomingRequestsPage)}
+          onPageChange={(nextPage) => loadIncomingRequests(nextPage)}
+          onAccept={handleAcceptRequest}
+          onDecline={handleDeclineRequest}
+          onViewRoom={openRoomDetails}
+          onNavigateToListings={() => navigate('listings')}
+        />
+      );
+    }
+
     if (activeView === 'listings' && portalMode === 'host') {
       return (
         <HostListingsPage
@@ -663,7 +762,11 @@ export default function AppLayout() {
           myListings={myListings}
           loading={myListingsLoading}
           error={myListingsError}
+          incomingRequests={incomingRequests}
+          incomingLoading={incomingRequestsLoading}
+          incomingError={incomingRequestsError}
           onRetry={loadMyListings}
+          onRetryIncoming={() => loadIncomingRequests(0)}
           onNavigate={navigate}
           onViewRoom={openRoomDetails}
         />
@@ -673,6 +776,8 @@ export default function AppLayout() {
     return (
       <SeekerOverviewPage
         isAuthenticated={isAuthenticated}
+        mode={effectiveMode}
+        requestsRefreshKey={requestsRefreshKey}
         profile={profile}
         preferences={preferences}
         locationSetup={locationSetup}
@@ -697,6 +802,10 @@ export default function AppLayout() {
   const navigationCounts = {
     matchesCount,
     myListingsCount: isAuthenticated ? myListings.length : null,
+    pendingRequestsCount:
+      incomingRequestsTotalPages <= 1
+        ? incomingRequests.filter((request) => request.status === 'PENDING').length
+        : null,
   };
 
   return (
@@ -816,6 +925,8 @@ export default function AppLayout() {
                       listingId={entry.id}
                       workLocation={workLocation}
                       isAuthenticated={isAuthenticated}
+                      mode={effectiveMode}
+                      onRequestSent={() => setRequestsRefreshKey((key) => key + 1)}
                       onBack={closeDetailView}
                       backLabel={detailBackLabel(entry, index)}
                       onRequireLogin={() => openAuth('login')}

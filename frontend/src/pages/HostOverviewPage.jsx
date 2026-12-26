@@ -1,7 +1,9 @@
 import React from 'react';
-import { ArrowRight, FileText, Home, Plus, ShieldCheck } from 'lucide-react';
+import { ArrowRight, FileText, Home, Inbox, Plus, ShieldCheck } from 'lucide-react';
 import { EmptyState, ErrorState } from '../components/common/Feedback';
 import {
+  EmailVerifiedPill,
+  InitialAvatar,
   ListingStatusBadge,
   PageHeading,
   SectionHeading,
@@ -9,18 +11,23 @@ import {
   Surface,
 } from '../components/common/SharedUI';
 import { Button } from '../components/ui/button';
-import { capitalizeWords, formatIndianPrice } from '../utils/formatters';
+import { capitalizeWords, formatDate, formatIndianPrice } from '../utils/formatters';
 
 export default function HostOverviewPage({
   profile,
   myListings,
   loading,
   error = '',
+  incomingRequests = [],
+  incomingLoading = false,
+  incomingError = '',
   onRetry,
+  onRetryIncoming,
   onNavigate,
   onViewRoom,
 }) {
   const openCount = myListings.filter((l) => l.status === 'ACTIVE').length;
+  const pendingRequests = incomingRequests.filter((request) => request.status === 'PENDING');
   const verificationLabel = profile
     ? profile.emailVerified
       ? 'Email verified'
@@ -143,11 +150,97 @@ export default function HostOverviewPage({
       </section>
 
       <section>
-        <SectionHeading title="Room requests & messages" />
+        <SectionHeading
+          title="Room requests"
+          action={
+            <Button
+              className="min-h-[44px] px-0 text-sm"
+              onClick={() => onNavigate('requests')}
+              variant="link"
+            >
+              View all requests <ArrowRight aria-hidden="true" />
+            </Button>
+          }
+        />
+
+        {incomingError ? (
+          <Surface className="p-6 sm:p-8">
+            <ErrorState description={incomingError} onRetry={onRetryIncoming} />
+          </Surface>
+        ) : incomingLoading ? (
+          <Surface className="h-28 animate-pulse bg-muted/40" />
+        ) : pendingRequests.length > 0 ? (
+          <div className="grid gap-3">
+            {pendingRequests.slice(0, 2).map((request) => (
+              <Surface
+                key={request.id}
+                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+              >
+                <div className="flex min-w-0 items-start gap-3">
+                  <InitialAvatar
+                    name={request.senderName || 'Seeker'}
+                    photoUrl={request.senderPhotoUrl || null}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-semibold leading-5 text-foreground">
+                        {request.senderName || 'Seeker'}
+                      </p>
+                      {request.senderEmailVerified ? <EmailVerifiedPill /> : null}
+                    </div>
+                    <p className="mt-1 truncate text-sm leading-5 text-muted-foreground">
+                      {request.listingTitle ? `For ${request.listingTitle}` : 'Room request'}
+                      {request.createdAt ? ` · ${formatDate(request.createdAt)}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  className="min-h-[44px] w-full shrink-0 sm:w-auto"
+                  onClick={() => onNavigate('requests')}
+                  variant="outline"
+                >
+                  Review request
+                </Button>
+              </Surface>
+            ))}
+          </div>
+        ) : (
+          <Surface className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-inset text-primary-text">
+                <Inbox aria-hidden="true" className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold leading-5 text-foreground">
+                  {incomingRequests.length === 0
+                    ? 'No requests yet'
+                    : 'No pending requests on this page'}
+                </p>
+                <p className="mt-1 max-w-[60ch] text-sm leading-[1.55] text-muted-foreground">
+                  {incomingRequests.length === 0
+                    ? 'When a seeker asks to stay in one of your rooms, their request will appear here for you to accept or decline.'
+                    : 'Open all requests to review the full history or older pages.'}
+                </p>
+              </div>
+            </div>
+            <Button
+              className="min-h-[44px] w-full sm:w-auto"
+              onClick={() => onNavigate('requests')}
+              variant="outline"
+            >
+              Open requests
+            </Button>
+          </Surface>
+        )}
+      </section>
+
+      <section>
+        <SectionHeading title="Messages" />
         <Surface className="p-5">
           <p className="text-sm font-semibold text-foreground">Coming soon</p>
           <p className="mt-1 max-w-[60ch] text-sm leading-[1.55] text-muted-foreground">
-            Incoming flatmate requests and direct chat will appear here once enabled on the server.
+            Direct chat with seekers will become available after you accept their request.
           </p>
         </Surface>
       </section>

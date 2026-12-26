@@ -13,7 +13,7 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { cn } from '../../utils/cn';
 
-function getNavigationGroups(portalMode, { matchesCount, myListingsCount }) {
+function getNavigationGroups(portalMode, { matchesCount, myListingsCount, pendingRequestsCount }) {
   if (portalMode === 'guest') {
     return [
       {
@@ -58,13 +58,18 @@ function getNavigationGroups(portalMode, { matchesCount, myListingsCount }) {
             icon: FileText,
             count: myListingsCount,
           },
+          {
+            id: 'requests',
+            label: 'Room requests',
+            icon: Inbox,
+            count: pendingRequestsCount > 0 ? pendingRequestsCount : null,
+          },
         ],
       },
       {
         id: 'coming-soon',
         label: 'Coming soon',
         items: [
-          { id: 'requests', label: 'Room requests', icon: Inbox, comingSoon: true },
           { id: 'messages', label: 'Messages', icon: MessageCircle, comingSoon: true },
         ],
       },
@@ -98,7 +103,6 @@ function getNavigationGroups(portalMode, { matchesCount, myListingsCount }) {
       id: 'coming-soon',
       label: 'Coming soon',
       items: [
-        { id: 'requests', label: 'Requests', icon: Inbox, comingSoon: true },
         { id: 'messages', label: 'Messages', icon: MessageCircle, comingSoon: true },
       ],
     },
