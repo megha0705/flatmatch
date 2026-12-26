@@ -24,7 +24,10 @@ class CommuteScoringStrategyTest {
         assertEquals(FactorTone.NEUTRAL, result.getTone());
         assertTrue(result.getReason().contains("reasonably close"));
         assertTrue(result.getReason().contains("straight-line"));
-        assertTrue(result.getReason().contains("average"));
+        assertTrue(result.getReason().contains("0.0 km and 7.5 km"));
+        assertFalse(result.getReason().contains("average"));
+        assertFalse(result.getReason().contains("combined"));
+        assertFalse(result.getReason().contains("0.5"));
     }
 
     @Test

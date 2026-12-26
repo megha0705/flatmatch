@@ -290,6 +290,127 @@ class CommuteMatchServiceTest {
         assertTrue(matches.getContent().get(0).getScore() > matches.getContent().get(1).getScore());
     }
 
+    @Test
+    void addingUpdatingAndRemovingCommuteAnchorsRecalculateMatchScoresAndRanking() {
+        MatchingProperties props = new MatchingProperties();
+        ScoringStrategy lifestyle = new AbstractScoringStrategy(props) {
+            @Override public String key() { return "sleepSchedule"; }
+            @Override public String label() { return "Sleep schedule"; }
+            @Override public FactorResult score(Preferences me, Preferences other) {
+                return result(0.8, "Similar sleep schedule");
+            }
+        };
+        MatchEvaluator evaluator = new MatchEvaluator(
+                List.of(lifestyle, new CommuteScoringStrategy(props)), props);
+        MatchService service = new MatchService(
+                userRepository, profileRepository, preferencesRepository, listingRepository, evaluator);
+
+        UUID seekerId = UUID.randomUUID();
+        User seeker = User.builder()
+                .id(seekerId).email("seeker@example.com").passwordHash("hash")
+                .lookingFor(LookingFor.NEED_ROOM)
+                .build();
+        Profile seekerProfile = Profile.builder()
+                .userId(seekerId).user(seeker).name("Seeker").age((short) 24)
+                .gender(Gender.FEMALE).city("Bengaluru").occupation(Occupation.WORKING)
+                .build();
+        Preferences seekerPrefs = basePrefs(seekerId, seeker, LookingFor.NEED_ROOM);
+
+        UUID hostAId = UUID.randomUUID();
+        User hostA = User.builder()
+                .id(hostAId).email("a@example.com").passwordHash("hash")
+                .emailVerified(true).lookingFor(LookingFor.HAVE_ROOM).build();
+        Profile hostAProfile = Profile.builder()
+                .userId(hostAId).user(hostA).name("Host A").age((short) 25)
+                .gender(Gender.FEMALE).city("Bengaluru").occupation(Occupation.WORKING)
+                .build();
+        Preferences hostAPrefs = basePrefs(hostAId, hostA, LookingFor.HAVE_ROOM);
+
+        UUID hostBId = UUID.randomUUID();
+        User hostB = User.builder()
+                .id(hostBId).email("b@example.com").passwordHash("hash")
+                .emailVerified(true).lookingFor(LookingFor.HAVE_ROOM).build();
+        Profile hostBProfile = Profile.builder()
+                .userId(hostBId).user(hostB).name("Host B").age((short) 26)
+                .gender(Gender.FEMALE).city("Bengaluru").occupation(Occupation.WORKING)
+                .build();
+        Preferences hostBPrefs = basePrefs(hostBId, hostB, LookingFor.HAVE_ROOM);
+
+        Listing listingA = listing(UUID.randomUUID(), hostA, "Room A",
+                12.9718, 77.5948, 15000);
+        Listing listingB = listing(UUID.randomUUID(), hostB, "Room B",
+                12.9750, 77.5980, 15000);
+
+        when(userRepository.findByEmailIgnoreCase("seeker@example.com")).thenReturn(Optional.of(seeker));
+        when(profileRepository.findById(seekerId)).thenReturn(Optional.of(seekerProfile));
+        when(preferencesRepository.findById(seekerId)).thenReturn(Optional.of(seekerPrefs));
+        when(preferencesRepository.findHostCandidates(eq(seekerId), anyInt(), anyInt(), anyInt()))
+                .thenReturn(List.of(hostBPrefs, hostAPrefs));
+        when(profileRepository.findAllById(anyCollection()))
+                .thenReturn(List.of(hostAProfile, hostBProfile));
+        when(listingRepository.findMatchingListings(
+                anyCollection(), anyInt(), anyInt(), eq(ListingStatus.ACTIVE)))
+                .thenReturn(List.of(listingB, listingA));
+
+        // 1. No commute anchors: lifestyle-only score (80) and no commute factor.
+        PageResponse<MatchResponse> baseline = service.findMatches("seeker@example.com", 0, 20);
+        MatchResponse baselineA = matchFor(baseline, hostAId);
+        assertEquals(80, baselineA.getScore());
+        assertTrue(baselineA.getFactors().stream().noneMatch(f -> "commute".equals(f.getKey())));
+
+        // 2. Add anchors close to room A: host A's score rises and A ranks above B.
+        seekerProfile.setWorkLabel("Seeker office");
+        seekerProfile.setWorkLat(12.9716);
+        seekerProfile.setWorkLng(77.5946);
+        hostAProfile.setWorkLabel("Host A office");
+        hostAProfile.setWorkLat(12.9719);
+        hostAProfile.setWorkLng(77.5949);
+
+        PageResponse<MatchResponse> added = service.findMatches("seeker@example.com", 0, 20);
+        assertEquals(hostAId, added.getContent().get(0).getUserId());
+        assertEquals(hostBId, added.getContent().get(1).getUserId());
+        MatchResponse addedA = matchFor(added, hostAId);
+        assertTrue(addedA.getScore() > 80);
+        MatchFactorResponse nearFactor = commuteFactor(addedA);
+        assertNotNull(nearFactor);
+        assertTrue(nearFactor.getPercent() >= 99);
+        assertNull(commuteFactor(matchFor(added, hostBId)));
+
+        // 3. Move host A's anchor far from room A: score drops and B ranks first.
+        hostAProfile.setWorkLabel("Host A distant office");
+        hostAProfile.setWorkLat(28.6139);
+        hostAProfile.setWorkLng(77.2090);
+
+        PageResponse<MatchResponse> updated = service.findMatches("seeker@example.com", 0, 20);
+        assertEquals(hostBId, updated.getContent().get(0).getUserId());
+        assertEquals(hostAId, updated.getContent().get(1).getUserId());
+        MatchResponse updatedA = matchFor(updated, hostAId);
+        assertEquals(25, commuteFactor(updatedA).getPercent());
+        assertTrue(updatedA.getScore() < baselineA.getScore());
+
+        // 4. Remove host A's anchor: commute is skipped again and the score returns to 80.
+        hostAProfile.setWorkLabel(null);
+        hostAProfile.setWorkLat(null);
+        hostAProfile.setWorkLng(null);
+
+        PageResponse<MatchResponse> removed = service.findMatches("seeker@example.com", 0, 20);
+        MatchResponse removedA = matchFor(removed, hostAId);
+        assertEquals(80, removedA.getScore());
+        assertNull(commuteFactor(removedA));
+    }
+
+    private static MatchResponse matchFor(PageResponse<MatchResponse> page, UUID userId) {
+        return page.getContent().stream()
+                .filter(match -> userId.equals(match.getUserId()))
+                .findFirst().orElseThrow();
+    }
+
+    private static MatchFactorResponse commuteFactor(MatchResponse match) {
+        return match.getFactors().stream()
+                .filter(factor -> "commute".equals(factor.getKey()))
+                .findFirst().orElse(null);
+    }
+
     private static double round1(Double value) {
         return Math.round(value * 10.0) / 10.0;
     }

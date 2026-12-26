@@ -202,6 +202,78 @@ class CommuteListingTest {
                 < page.getContent().get(1).getCommuteDistanceKm());
     }
 
+    @Test
+    void updatingOrRemovingCommuteAnchorRecalculatesListingOrderAndDistances() {
+        UUID seekerId = UUID.randomUUID();
+        User seeker = User.builder()
+                .id(seekerId).email("seeker@example.com").passwordHash("hash")
+                .lookingFor(LookingFor.NEED_ROOM)
+                .seekerLatitude(12.9716).seekerLongitude(77.5946).seekerRadiusKm(20)
+                .seekerLocationConfigured(true)
+                .build();
+        Profile seekerProfile = Profile.builder()
+                .userId(seekerId).user(seeker).name("Seeker").age((short) 24)
+                .gender(Gender.FEMALE).city("Bengaluru").occupation(Occupation.STUDENT)
+                .workLabel("IISc").workLat(12.9910).workLng(77.5710)
+                .build();
+
+        UUID hostId = UUID.randomUUID();
+        User host = User.builder()
+                .id(hostId).email("host@example.com").passwordHash("hash")
+                .emailVerified(true).lookingFor(LookingFor.HAVE_ROOM).build();
+        Profile hostProfile = Profile.builder()
+                .userId(hostId).user(host).name("Host").age((short) 26)
+                .gender(Gender.FEMALE).city("Bengaluru").occupation(Occupation.WORKING)
+                .build();
+
+        Listing nearCommute = listing(UUID.randomUUID(), host, "Near commute",
+                12.9915, 77.5715, 15000);
+        Listing nearSearch = listing(UUID.randomUUID(), host, "Near search",
+                12.9720, 77.5946, 16000);
+
+        when(userRepository.findByEmailIgnoreCase("seeker@example.com")).thenReturn(Optional.of(seeker));
+        when(userLocationResolver.effectiveLookingFor(seeker)).thenReturn(LookingFor.NEED_ROOM);
+        when(profileRepository.findById(seekerId)).thenReturn(Optional.of(seekerProfile));
+        when(listingRepository.findAll(any(Specification.class), any(Sort.class)))
+                .thenReturn(List.of(nearSearch, nearCommute));
+        when(userRepository.findAllById(anyCollection())).thenReturn(List.of(host));
+        when(profileRepository.findAllById(anyCollection())).thenReturn(List.of(hostProfile));
+
+        // 1. Anchor near commute room => commute room ranks first.
+        PageResponse<ListingResponse> initial = listingService.search(
+                new ListingSearchCriteria(), "seeker@example.com",
+                PageRequest.of(0, 10), "distance", "asc");
+        assertEquals(nearCommute.getId(), initial.getContent().get(0).getId());
+        assertNotNull(initial.getContent().get(0).getCommuteDistanceKm());
+        assertTrue(initial.getContent().get(0).getCommuteDistanceKm() < 1.0);
+        assertTrue(initial.getContent().get(1).getCommuteDistanceKm() > 2.0);
+
+        // 2. Move anchor near the search-center room => order flips and distances recalculate.
+        seekerProfile.setWorkLabel("MG Road");
+        seekerProfile.setWorkLat(12.9718);
+        seekerProfile.setWorkLng(77.5944);
+
+        PageResponse<ListingResponse> updated = listingService.search(
+                new ListingSearchCriteria(), "seeker@example.com",
+                PageRequest.of(0, 10), "distance", "asc");
+        assertEquals(nearSearch.getId(), updated.getContent().get(0).getId());
+        assertTrue(updated.getContent().get(0).getCommuteDistanceKm() < 1.0);
+        assertTrue(updated.getContent().get(1).getCommuteDistanceKm() > 2.0);
+
+        // 3. Remove anchor => commute distances disappear and search-center ordering returns.
+        seekerProfile.setWorkLabel(null);
+        seekerProfile.setWorkLat(null);
+        seekerProfile.setWorkLng(null);
+
+        PageResponse<ListingResponse> removed = listingService.search(
+                new ListingSearchCriteria(), "seeker@example.com",
+                PageRequest.of(0, 10), "distance", "asc");
+        assertEquals(nearSearch.getId(), removed.getContent().get(0).getId());
+        assertNull(removed.getContent().get(0).getCommuteDistanceKm());
+        assertNull(removed.getContent().get(1).getCommuteDistanceKm());
+        assertNotNull(removed.getContent().get(0).getDistanceKm());
+    }
+
     private static double round1(Double value) {
         return Math.round(value * 10.0) / 10.0;
     }

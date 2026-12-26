@@ -36,17 +36,18 @@ public class CommuteScoringStrategy extends AbstractScoringStrategy {
 
         String summary;
         if (combined >= 0.75) {
-            summary = "Your commute locations are very close to this room";
+            summary = "Both commute locations are very close to this room";
         } else if (combined >= 0.5) {
-            summary = "Your commute locations are reasonably close to this room";
+            summary = "Both commute locations are reasonably close to this room";
         } else if (combined > 0.0) {
-            summary = "One of your commute locations is far from this room";
+            summary = "One commute location is far from this room";
         } else {
             summary = "At least one commute location is 15 km or more from this room";
         }
+        // Keep the explanation user-friendly: show straight-line distances only, not the formula.
         String reason = String.format(
                 Locale.ROOT,
-                "%s (straight-line distances %.1f km and %.1f km; combined = average × 0.5 + lower × 0.5).",
+                "%s (%.1f km and %.1f km straight-line from this room).",
                 summary,
                 context.seekerToListingDistanceKm(),
                 context.hostToListingDistanceKm());
