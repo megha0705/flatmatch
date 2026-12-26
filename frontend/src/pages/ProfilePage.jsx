@@ -280,6 +280,30 @@ export default function RoomieProfileView({
       return;
     }
 
+    const hasWorkLat = workLat !== '';
+    const hasWorkLng = workLng !== '';
+    if (hasWorkLat !== hasWorkLng) {
+      setError('Set both latitude and longitude for your commute location, or remove it.');
+      return;
+    }
+    let parsedWorkLat = null;
+    let parsedWorkLng = null;
+    if (hasWorkLat) {
+      parsedWorkLat = Number(workLat);
+      parsedWorkLng = Number(workLng);
+      if (
+        !Number.isFinite(parsedWorkLat) ||
+        !Number.isFinite(parsedWorkLng) ||
+        parsedWorkLat < -90 ||
+        parsedWorkLat > 90 ||
+        parsedWorkLng < -180 ||
+        parsedWorkLng > 180
+      ) {
+        setError('Commute location coordinates must be valid latitude/longitude values.');
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       const res = await saveProfile({
@@ -290,9 +314,9 @@ export default function RoomieProfileView({
         occupation,
         organization: organization.trim() || null,
         bio: bio.trim() || null,
-        workLabel: workLabel.trim() || null,
-        workLat: workLat !== '' ? Number(workLat) : null,
-        workLng: workLng !== '' ? Number(workLng) : null,
+        workLabel: hasWorkLat ? workLabel.trim() || null : null,
+        workLat: parsedWorkLat,
+        workLng: parsedWorkLng,
       });
       let updated = res.profile;
 
@@ -373,12 +397,17 @@ export default function RoomieProfileView({
       ? 'Where you want to live and how far you will search.'
       : 'The area where your flat is located.';
 
-  const commuteAnchorValue = profile?.workLabel
-    ? profile.workLabel
-    : profile?.workLat != null && profile?.workLng != null
-      ? 'Pinned on map'
-      : 'Not pinned yet';
-  const commuteAnchorHint = 'Workplace or campus used for distance estimates only.';
+  const hasCommutePin =
+    profile?.workLat != null &&
+    profile?.workLng != null &&
+    Number.isFinite(Number(profile.workLat)) &&
+    Number.isFinite(Number(profile.workLng));
+  const commuteAnchorValue = hasCommutePin
+    ? profile?.workLabel || 'Pinned on map'
+    : 'Not set';
+  const commuteAnchorHint = hasCommutePin
+    ? `Pinned near ${Number(profile.workLat).toFixed(2)}, ${Number(profile.workLng).toFixed(2)} (approximate). Used for straight-line commute distances and flatmate compatibility; your exact pin is never shared.`
+    : 'Optional. Add your college or workplace when editing to see straight-line commute distances. Commute scoring is skipped until then.';
 
   const dealBreakerLabels = (preferences?.dealBreakers || [])
     .map((key) => ELIGIBLE_DEAL_BREAKERS.find((item) => item.key === key)?.label || key)
@@ -687,25 +716,30 @@ export default function RoomieProfileView({
             <div className="space-y-3 rounded-control border border-line bg-inset p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-semibold text-foreground">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
                     Commute anchor (optional)
+                    <Badge variant={workLat !== '' && workLng !== '' ? 'success' : 'outline'}>
+                      {workLat !== '' && workLng !== '' ? 'Pinned' : 'Not set'}
+                    </Badge>
                   </p>
                   <p className="text-sm leading-5 text-muted-foreground">
-                    Pin your approximate workplace or campus to see distances on rooms.
+                    Pin your approximate college or workplace to see straight-line distances on
+                    rooms and include commute compatibility in flatmate matches.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  {workLat !== '' && workLng !== '' ? (
+                  {workLat !== '' || workLng !== '' || workLabel !== '' ? (
                     <Button
                       type="button"
                       variant="ghost"
                       onClick={() => {
+                        setWorkLabel('');
                         setWorkLat('');
                         setWorkLng('');
                       }}
                       className="min-h-[44px] text-sm text-destructive"
                     >
-                      Clear pin
+                      <Trash2 aria-hidden="true" /> Remove commute location
                     </Button>
                   ) : null}
                   <Button
@@ -741,6 +775,11 @@ export default function RoomieProfileView({
                   className="h-11 text-sm text-foreground"
                 />
               </label>
+              <p className="text-sm leading-5 text-muted-foreground">
+                {workLat !== '' && workLng !== ''
+                  ? `Pinned at ${Number(workLat).toFixed(2)}, ${Number(workLng).toFixed(2)}. Only straight-line distances are shared, never your exact pin.`
+                  : 'No commute location saved yet. Without a pin, commute scoring is skipped and never treated as 0 km.'}
+              </p>
 
               {showWorkMap ? (
                 <LocationRadiusPicker

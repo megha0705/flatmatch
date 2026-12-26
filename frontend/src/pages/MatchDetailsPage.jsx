@@ -88,6 +88,7 @@ function RoomThumb({ listing }) {
 export default function MatchDetailsPage({
   userId,
   isAuthenticated = false,
+  workLocation = null,
   onBack,
   backLabel = 'Back',
   onViewRoom,
@@ -420,7 +421,8 @@ export default function MatchDetailsPage({
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
               Scores use the habits you both shared. Deal-breakers and gender preferences are
-              applied before ranking.
+              applied before ranking. Commute compatibility uses straight-line distances when
+              both people save a college or workplace location and is skipped otherwise.
             </span>
           </p>
         </Surface>
@@ -504,13 +506,20 @@ export default function MatchDetailsPage({
                   const availability = listing.availableFrom
                     ? `Available ${formatDate(listing.availableFrom)}`
                     : 'Availability not set';
+                  const listingDistanceKm =
+                    listing.distanceKm != null && Number.isFinite(Number(listing.distanceKm))
+                      ? Number(listing.distanceKm)
+                      : null;
+                  const distanceOrigin = workLocation?.label
+                    ? `from ${workLocation.label}`
+                    : 'from your search area';
                   const places = [
                     availability,
                     listing.spotsAvailable != null
                       ? formatSpots(listing.spotsAvailable)
                       : null,
-                    listing.distanceKm != null && Number.isFinite(Number(listing.distanceKm))
-                      ? `~${formatDistanceKm(listing.distanceKm)} away`
+                    listingDistanceKm !== null
+                      ? `${formatDistanceKm(listingDistanceKm)} straight-line ${distanceOrigin}`
                       : null,
                   ].filter(Boolean);
 

@@ -327,15 +327,30 @@ export default function LeafletMap({
         ? formatIndianPrice(listing.rentPerPerson)
         : 'Room';
 
-      const distKm = listing.distanceKm != null
-        ? Number(listing.distanceKm)
-        : hasWork
+      const listingCommuteKm =
+        listing.commuteDistanceKm != null && Number.isFinite(Number(listing.commuteDistanceKm))
+          ? Number(listing.commuteDistanceKm)
+          : null;
+      const computedCommuteKm =
+        listingCommuteKm == null && hasWork
           ? haversineDistanceKm(lat, lng, workLocation.lat, workLocation.lng)
           : null;
+      const resolvedCommuteKm =
+        listingCommuteKm != null
+          ? listingCommuteKm
+          : computedCommuteKm != null && Number.isFinite(Number(computedCommuteKm))
+            ? Number(computedCommuteKm)
+            : null;
+      const searchDistKm =
+        !hasWork && listing.distanceKm != null && Number.isFinite(Number(listing.distanceKm))
+          ? Number(listing.distanceKm)
+          : null;
+      const distKm = resolvedCommuteKm != null ? resolvedCommuteKm : searchDistKm;
       const distLabel = distKm !== null ? formatDistanceKm(distKm) : '';
-      const distAnchorName = listing.distanceKm != null && searchArea?.label
-        ? searchArea.label
-        : workLocation?.label?.trim() || 'your location';
+      const distAnchorName =
+        resolvedCommuteKm != null
+          ? workLocation?.label?.trim() || 'your commute location'
+          : searchArea?.label?.trim() || 'your search area';
 
       const popupEl = document.createElement('div');
       popupEl.style.minWidth = '195px';
@@ -347,7 +362,7 @@ export default function LeafletMap({
         <div style="font-family:'Manrope','DM Sans',system-ui,sans-serif;font-size:14px;font-weight:700;color:#211B17;margin-top:6px;font-variant-numeric:tabular-nums;">${escapeHtml(priceText)}<span style="font-family:'DM Sans',system-ui,sans-serif;font-weight:500;font-size:12px;color:#6E6660;"> /mo</span></div>
         ${
           distLabel
-            ? `<div style="font-family:'DM Sans',system-ui,sans-serif;font-size:14px;font-weight:500;color:#6E6660;margin-top:4px;">~${escapeHtml(distLabel)} from ${escapeHtml(distAnchorName)}</div>`
+            ? `<div style="font-family:'DM Sans',system-ui,sans-serif;font-size:14px;font-weight:500;color:#6E6660;margin-top:4px;">${escapeHtml(distLabel)} straight-line from ${escapeHtml(distAnchorName)}</div>`
             : ''
         }
         ${

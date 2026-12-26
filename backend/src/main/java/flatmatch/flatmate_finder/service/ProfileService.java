@@ -9,6 +9,7 @@ import flatmatch.flatmate_finder.entity.enums.UserStatus;
 import flatmatch.flatmate_finder.repository.BlockRepository;
 import flatmatch.flatmate_finder.repository.ProfileRepository;
 import flatmatch.flatmate_finder.repository.UserRepository;
+import flatmatch.flatmate_finder.util.CommuteUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -51,6 +52,9 @@ public class ProfileService {
         User me = currentUser(email);
         if ((req.getWorkLat() == null) != (req.getWorkLng() == null)) {
             throw bad("Provide both workLat and workLng, or neither");
+        }
+        if (req.getWorkLat() != null) {
+            validateCommuteCoordinates(req.getWorkLat(), req.getWorkLng());
         }
 
         Profile profile = profileRepository.findById(me.getId())
@@ -156,6 +160,12 @@ public class ProfileService {
 
     private static Double round(Double v) {
         return v == null ? null : Math.round(v * 100.0) / 100.0;
+    }
+
+    private static void validateCommuteCoordinates(Double lat, Double lng) {
+        if (!CommuteUtils.hasValidCoordinates(lat, lng)) {
+            throw bad("workLat must be between -90 and 90 and workLng between -180 and 180");
+        }
     }
 
     private static String blankToNull(String s) {

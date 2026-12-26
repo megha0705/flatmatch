@@ -1,0 +1,55 @@
+package flatmatch.flatmate_finder.matching;
+
+import flatmatch.flatmate_finder.entity.Preferences;
+import flatmatch.flatmate_finder.util.CommuteUtils;
+import org.springframework.stereotype.Component;
+
+import java.util.Locale;
+
+@Component
+public class CommuteScoringStrategy extends AbstractScoringStrategy {
+
+    public CommuteScoringStrategy(MatchingProperties props) {
+        super(props);
+    }
+
+    @Override public String key() { return "commute"; }
+    @Override public String label() { return "Commute"; }
+
+    /** Without commute context the factor is skipped, never scored as zero distance. */
+    @Override
+    public FactorResult score(Preferences me, Preferences other) {
+        return skipped();
+    }
+
+    @Override
+    public FactorResult score(Preferences me, Preferences other, MatchContext context) {
+        if (context == null) {
+            return skipped();
+        }
+        Double myScore = CommuteUtils.personScore(context.seekerToListingDistanceKm());
+        Double theirScore = CommuteUtils.personScore(context.hostToListingDistanceKm());
+        Double combined = CommuteUtils.combinedScore(myScore, theirScore);
+        if (combined == null) {
+            return skipped();
+        }
+
+        String summary;
+        if (combined >= 0.75) {
+            summary = "Your commute locations are very close to this room";
+        } else if (combined >= 0.5) {
+            summary = "Your commute locations are reasonably close to this room";
+        } else if (combined > 0.0) {
+            summary = "One of your commute locations is far from this room";
+        } else {
+            summary = "At least one commute location is 15 km or more from this room";
+        }
+        String reason = String.format(
+                Locale.ROOT,
+                "%s (straight-line distances %.1f km and %.1f km; combined = average × 0.5 + lower × 0.5).",
+                summary,
+                context.seekerToListingDistanceKm(),
+                context.hostToListingDistanceKm());
+        return result(combined, reason);
+    }
+}

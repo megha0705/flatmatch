@@ -533,6 +533,7 @@ export default function AppLayout() {
         <MatchesPage
           isAuthenticated={isAuthenticated}
           refreshKey={matchesRefreshKey}
+          workLocation={workLocation}
           onOpenAuth={() => openAuth('login')}
           onGoToProfile={() => navigate('profile')}
           onGoToLifestyle={() => navigate('lifestyle')}
@@ -610,6 +611,7 @@ export default function AppLayout() {
           onNavigate={navigate}
           onProfileUpdated={(updated) => {
             setProfile(updated);
+            loadOverviewListings();
             setMatchesRefreshKey((k) => k + 1);
           }}
           onLocationUpdated={(savedLocation) => {
@@ -822,6 +824,7 @@ export default function AppLayout() {
                     <MatchDetailsPage
                       userId={entry.id}
                       isAuthenticated={isAuthenticated}
+                      workLocation={workLocation}
                       onBack={closeDetailView}
                       backLabel={detailBackLabel(entry, index)}
                       onViewRoom={openRoomDetails}

@@ -7,12 +7,14 @@ import flatmatch.flatmate_finder.entity.Profile;
 import flatmatch.flatmate_finder.entity.User;
 import flatmatch.flatmate_finder.entity.enums.ListingStatus;
 import flatmatch.flatmate_finder.entity.enums.LookingFor;
+import flatmatch.flatmate_finder.matching.MatchContext;
 import flatmatch.flatmate_finder.matching.MatchEvaluator;
 import flatmatch.flatmate_finder.matching.MatchResult;
 import flatmatch.flatmate_finder.repository.ListingRepository;
 import flatmatch.flatmate_finder.repository.PreferencesRepository;
 import flatmatch.flatmate_finder.repository.ProfileRepository;
 import flatmatch.flatmate_finder.repository.UserRepository;
+import flatmatch.flatmate_finder.util.CommuteUtils;
 import flatmatch.flatmate_finder.util.GeoUtils;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -94,6 +96,8 @@ public class MatchService {
         Integer seekerRadius = seekerUser.getSeekerRadiusKm();
         boolean enforceRadius = seekerLat != null && seekerLng != null;
         int effectiveRadiusKm = seekerRadius != null ? seekerRadius : GeoUtils.DEFAULT_RADIUS_KM;
+        Double seekerWorkLat = commuteLat(myProfile);
+        Double seekerWorkLng = commuteLng(myProfile, seekerWorkLat);
 
         List<Listing> candidateListings;
         if (enforceRadius) {
@@ -132,12 +136,29 @@ public class MatchService {
             // so drop the host's own budget range and let the budget factor be skipped
             Preferences forScoring = host.toBuilder().budgetMin(null).budgetMax(null).build();
 
-            MatchResult result = evaluator.evaluate(
-                    myPrefs, myProfile.getGender(), forScoring, hostProfile.getGender());
+            Listing primaryListing = listing.get(0);
+            Double seekerToListingKm = commuteDistanceKm(
+                    seekerWorkLat, seekerWorkLng, primaryListing);
+            Double hostToListingKm = commuteDistanceKm(
+                    commuteLat(hostProfile), commuteLng(hostProfile, commuteLat(hostProfile)),
+                    primaryListing);
+
+            // Keep the legacy scoring call when neither person has a usable commute anchor,
+            // so matches without commute data behave exactly as before.
+            MatchResult result;
+            if (seekerToListingKm == null && hostToListingKm == null) {
+                result = evaluator.evaluate(
+                        myPrefs, myProfile.getGender(), forScoring, hostProfile.getGender());
+            } else {
+                result = evaluator.evaluate(
+                        myPrefs, myProfile.getGender(), forScoring, hostProfile.getGender(),
+                        new MatchContext(seekerToListingKm, hostToListingKm));
+            }
             if (!result.isEligible()) {
                 continue;
             }
-            results.add(toResponse(result, hostProfile, listing, seekerLat, seekerLng));
+            results.add(toResponse(result, hostProfile, listing, myProfile,
+                    seekerLat, seekerLng, seekerToListingKm));
         }
 
         // 4. best score first; cheaper room, then id, break ties so pages stay stable
@@ -164,9 +185,11 @@ public class MatchService {
     }
 
     private static MatchResponse toResponse(MatchResult result, Profile hostProfile, List<Listing> hostListings,
-                                            Double seekerLat, Double seekerLng) {
+                                            Profile seekerProfile, Double seekerLat, Double seekerLng,
+                                            Double primarySeekerCommuteKm) {
         List<MatchFactorResponse> factors = result.getFactors().stream()
                 .map(f -> MatchFactorResponse.builder()
+                        .key(f.getKey())
                         .label(f.getLabel())
                         .percent((int) Math.round(f.getScore() * 100))
                         .tone(f.getTone())
@@ -174,10 +197,14 @@ public class MatchService {
                         .build())
                 .toList();
 
-        List<MatchListingSummary> listingSummaries = hostListings.stream()
-                .limit(MAX_LISTINGS_PER_MATCH)
-                .map(l -> toListingSummary(l, seekerLat, seekerLng))
-                .toList();
+        List<MatchListingSummary> listingSummaries = new ArrayList<>();
+        for (int i = 0; i < Math.min(MAX_LISTINGS_PER_MATCH, hostListings.size()); i++) {
+            Listing listing = hostListings.get(i);
+            Double commuteKm = i == 0
+                    ? primarySeekerCommuteKm
+                    : commuteDistanceKm(seekerProfile, listing);
+            listingSummaries.add(toListingSummary(listing, seekerLat, seekerLng, commuteKm));
+        }
 
         return MatchResponse.builder()
                 .userId(hostProfile.getUserId())
@@ -196,13 +223,15 @@ public class MatchService {
                 .build();
     }
 
-    private static MatchListingSummary toListingSummary(Listing listing, Double seekerLat, Double seekerLng) {
+    private static MatchListingSummary toListingSummary(Listing listing, Double seekerLat, Double seekerLng,
+                                                        Double commuteDistanceKm) {
         String firstPhoto = listing.getPhotos().isEmpty() ? null : listing.getPhotos().get(0).getUrl();
-        Double distanceKm = null;
-        if (seekerLat != null && seekerLng != null && listing.hasLocation()) {
-            double raw = GeoUtils.haversineKm(seekerLat, seekerLng, listing.getLat(), listing.getLng());
-            distanceKm = Math.round(raw * 10.0) / 10.0;
+        Double displayDistanceKm = commuteDistanceKm;
+        if (displayDistanceKm == null) {
+            displayDistanceKm = CommuteUtils.straightLineDistanceKm(
+                    seekerLat, seekerLng, listing.getLat(), listing.getLng());
         }
+        Double distanceKm = roundDistance(displayDistanceKm);
         return MatchListingSummary.builder()
                 .id(listing.getId())
                 .title(listing.getTitle())
@@ -214,6 +243,35 @@ public class MatchService {
                 .photoUrl(firstPhoto)
                 .distanceKm(distanceKm)
                 .build();
+    }
+
+    private static Double commuteDistanceKm(Profile profile, Listing listing) {
+        if (profile == null) return null;
+        Double lat = commuteLat(profile);
+        Double lng = commuteLng(profile, lat);
+        return commuteDistanceKm(lat, lng, listing);
+    }
+
+    private static Double commuteDistanceKm(Double lat, Double lng, Listing listing) {
+        if (lat == null || lng == null || listing == null || !listing.hasLocation()) {
+            return null;
+        }
+        return CommuteUtils.straightLineDistanceKm(lat, lng, listing.getLat(), listing.getLng());
+    }
+
+    private static Double commuteLat(Profile profile) {
+        return profile != null && profile.getWorkLat() != null ? profile.getWorkLat() : null;
+    }
+
+    private static Double commuteLng(Profile profile, Double lat) {
+        if (profile == null || lat == null) return null;
+        return CommuteUtils.hasValidCoordinates(lat, profile.getWorkLng())
+                ? profile.getWorkLng()
+                : null;
+    }
+
+    private static Double roundDistance(Double km) {
+        return km == null || !Double.isFinite(km) ? null : Math.round(km * 10.0) / 10.0;
     }
     private static ResponseStatusException bad(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);

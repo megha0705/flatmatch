@@ -17,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -155,8 +156,8 @@ class ListingPrivacyTest {
         criteria.setCity("Bengaluru"); // city search, not the seeker's saved center
         when(userRepository.findByEmailIgnoreCase("seeker@example.com")).thenReturn(Optional.of(seeker));
         when(locationResolver.effectiveLookingFor(seeker)).thenReturn(LookingFor.NEED_ROOM);
-        when(listingRepository.findAll(any(Specification.class), any(Sort.class)))
-                .thenReturn(List.of(listing));
+        when(listingRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(listing)));
         when(userRepository.findAllById(anyCollection())).thenReturn(List.of(host));
 
         Pageable pageable = PageRequest.of(0, 20);

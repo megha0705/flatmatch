@@ -452,6 +452,7 @@ export default function SeekerOverviewPage({
               <MatchCard
                 key={match.userId}
                 match={match}
+                workLocation={workLocation}
                 onViewRoom={onViewRoom}
                 onOpenMatch={onOpenMatch}
                 wide={overviewMatches.length === 1}

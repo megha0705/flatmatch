@@ -8,6 +8,7 @@ import flatmatch.flatmate_finder.entity.User;
 import flatmatch.flatmate_finder.entity.enums.ListingStatus;
 import flatmatch.flatmate_finder.entity.enums.LookingFor;
 import flatmatch.flatmate_finder.repository.*;
+import flatmatch.flatmate_finder.util.CommuteUtils;
 import flatmatch.flatmate_finder.util.GeoUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -86,9 +87,12 @@ public class ListingService {
         LookingFor mode = locationResolver.effectiveLookingFor(me);
         Double refLat = mode == LookingFor.NEED_ROOM ? me.getSeekerLatitude() : null;
         Double refLng = mode == LookingFor.NEED_ROOM ? me.getSeekerLongitude() : null;
+        Profile myProfile = profileRepository.findById(me.getId()).orElse(null);
+        Double workLat = commuteLat(myProfile);
+        Double workLng = commuteLng(myProfile, workLat);
         // Detail view is authenticated, so it may show the host's exact pin.
         // List endpoints keep returning only the stable approximate area.
-        return toResponse(listing, me.getId(), refLat, refLng, true);
+        return toResponse(listing, me.getId(), refLat, refLng, true, workLat, workLng);
     }
 
     @Transactional(readOnly = true)
@@ -112,6 +116,9 @@ public class ListingService {
         }
 
         LookingFor myMode = me != null ? locationResolver.effectiveLookingFor(me) : null;
+        Profile myProfile = me != null ? profileRepository.findById(me.getId()).orElse(null) : null;
+        Double workLat = commuteLat(myProfile);
+        Double workLng = commuteLng(myProfile, workLat);
         GeoFilter geo = resolveGeoFilter(criteria, me, myMode);
         if (geo != null) {
             GeoUtils.BoundingBox bbox = GeoUtils.boundingBox(geo.lat(), geo.lng(), geo.radiusKm());
@@ -123,9 +130,20 @@ public class ListingService {
                             && GeoUtils.haversineKm(geo.lat(), geo.lng(), l.getLat(), l.getLng()) <= geo.radiusKm())
                     .toList());
 
+            boolean hasCommute = CommuteUtils.hasValidCoordinates(workLat, workLng);
+            Map<UUID, Double> commuteDistances = hasCommute
+                    ? computeDistances(inRadius, workLat, workLng)
+                    : Map.of();
+            Map<UUID, Double> refDistances = hasCommute
+                    ? Map.of()
+                    : computeDistances(inRadius, geo.lat(), geo.lng());
+            DistanceCache cache = new DistanceCache(commuteDistances, refDistances);
+
             if ("distance".equalsIgnoreCase(sort)) {
+                Map<UUID, Double> sortDistances = hasCommute ? commuteDistances : refDistances;
                 Comparator<Listing> byDistance = Comparator
-                        .comparingDouble((Listing l) -> GeoUtils.haversineKm(geo.lat(), geo.lng(), l.getLat(), l.getLng()))
+                        .comparingDouble((Listing l) -> sortDistances.getOrDefault(
+                                l.getId(), Double.POSITIVE_INFINITY))
                         .thenComparing(Listing::getId);
                 if ("desc".equalsIgnoreCase(direction)) {
                     byDistance = byDistance.reversed();
@@ -142,18 +160,81 @@ public class ListingService {
 
             List<Listing> slice = inRadius.subList(from, to);
             return new PageResponse<>(
-                    toResponses(slice, meId, geo.lat(), geo.lng()),
+                    toResponses(slice, meId, geo.lat(), geo.lng(), false, workLat, workLng, cache),
                     pageNum, pageSize, total, totalPages);
         }
 
         Double refLat = myMode == LookingFor.NEED_ROOM && me != null ? me.getSeekerLatitude() : null;
         Double refLng = myMode == LookingFor.NEED_ROOM && me != null ? me.getSeekerLongitude() : null;
+        boolean hasCommute = CommuteUtils.hasValidCoordinates(workLat, workLng);
+        // City/cross-city searches can still rank by straight-line commute distance when a
+        // commute anchor or seeker search center is available.
+        if ("distance".equalsIgnoreCase(sort)
+                && (hasCommute || (refLat != null && refLng != null))) {
+            List<Listing> candidates = new ArrayList<>(listingRepository.findAll(
+                    ListingSpecifications.search(criteria, meId, null), pageable.getSort()));
+            Map<UUID, Double> commuteDistances = hasCommute
+                    ? computeDistances(candidates, workLat, workLng)
+                    : Map.of();
+            Map<UUID, Double> refDistances = hasCommute
+                    ? Map.of()
+                    : computeDistances(candidates, refLat, refLng);
+            Map<UUID, Double> sortDistances = hasCommute ? commuteDistances : refDistances;
+            Comparator<Listing> byDistance = Comparator
+                    .comparingDouble((Listing l) -> sortDistances.getOrDefault(
+                            l.getId(), Double.POSITIVE_INFINITY))
+                    .thenComparing(Listing::getId);
+            if ("desc".equalsIgnoreCase(direction)) {
+                byDistance = byDistance.reversed();
+            }
+            candidates.sort(byDistance);
+
+            int total = candidates.size();
+            int pageNum = pageable.getPageNumber();
+            int pageSize = pageable.getPageSize();
+            int from = (int) Math.min((long) pageNum * pageSize, total);
+            int to = Math.min(from + pageSize, total);
+            int totalPages = (int) Math.ceil(total / (double) pageSize);
+            List<Listing> slice = candidates.subList(from, to);
+            DistanceCache cache = new DistanceCache(commuteDistances, refDistances);
+            return new PageResponse<>(
+                    toResponses(slice, meId, refLat, refLng, false, workLat, workLng, cache),
+                    pageNum, pageSize, total, totalPages);
+        }
         Page<Listing> page = listingRepository.findAll(
                 ListingSpecifications.search(criteria, meId, null), pageable);
-        return PageResponse.of(page, toResponses(page.getContent(), meId, refLat, refLng));
+        return PageResponse.of(page, toResponses(page.getContent(), meId, refLat, refLng,
+                false, workLat, workLng));
+    }
+
+    private static Map<UUID, Double> computeDistances(List<Listing> listings, Double originLat, Double originLng) {
+        Map<UUID, Double> distances = new HashMap<>();
+        for (Listing listing : listings) {
+            Double distance = CommuteUtils.straightLineDistanceKm(
+                    originLat, originLng, listing.getLat(), listing.getLng());
+            if (distance != null) {
+                distances.put(listing.getId(), distance);
+            }
+        }
+        return distances;
+    }
+
+    private static Double commuteLat(Profile profile) {
+        return profile != null && profile.getWorkLat() != null ? profile.getWorkLat() : null;
+    }
+
+    private static Double commuteLng(Profile profile, Double workLat) {
+        if (profile == null || workLat == null) return null;
+        return CommuteUtils.hasValidCoordinates(workLat, profile.getWorkLng())
+                ? profile.getWorkLng()
+                : null;
     }
 
     private record GeoFilter(double lat, double lng, double radiusKm) {
+    }
+
+    private record DistanceCache(Map<UUID, Double> commuteKm, Map<UUID, Double> refKm) {
+        private static final DistanceCache EMPTY = new DistanceCache(Map.of(), Map.of());
     }
 
     private GeoFilter resolveGeoFilter(ListingSearchCriteria criteria, User me, LookingFor myMode) {
@@ -377,7 +458,7 @@ public class ListingService {
     }
 
     private ListingResponse toResponse(Listing listing, UUID meId) {
-        return toResponses(List.of(listing), meId, null, null, false).get(0);
+        return toResponses(List.of(listing), meId, null, null, false, null, null, DistanceCache.EMPTY).get(0);
     }
 
     private ListingResponse toResponse(Listing listing, UUID meId, Double refLat, Double refLng) {
@@ -386,20 +467,37 @@ public class ListingService {
 
     private ListingResponse toResponse(Listing listing, UUID meId, Double refLat, Double refLng,
                                        boolean exactPinAllowed) {
-        return toResponses(List.of(listing), meId, refLat, refLng, exactPinAllowed).get(0);
+        return toResponse(listing, meId, refLat, refLng, exactPinAllowed, null, null);
+    }
+
+    private ListingResponse toResponse(Listing listing, UUID meId, Double refLat, Double refLng,
+                                       boolean exactPinAllowed, Double workLat, Double workLng) {
+        return toResponses(List.of(listing), meId, refLat, refLng, exactPinAllowed,
+                workLat, workLng, DistanceCache.EMPTY).get(0);
     }
 
     // loads all owners and profiles with 2 queries, not 2 per listing
     private List<ListingResponse> toResponses(List<Listing> listings, UUID meId) {
-        return toResponses(listings, meId, null, null, false);
+        return toResponses(listings, meId, null, null, false, null, null, DistanceCache.EMPTY);
     }
 
     private List<ListingResponse> toResponses(List<Listing> listings, UUID meId, Double refLat, Double refLng) {
-        return toResponses(listings, meId, refLat, refLng, false);
+        return toResponses(listings, meId, refLat, refLng, false, null, null, DistanceCache.EMPTY);
     }
 
     private List<ListingResponse> toResponses(List<Listing> listings, UUID meId, Double refLat, Double refLng,
                                               boolean exactPinAllowed) {
+        return toResponses(listings, meId, refLat, refLng, exactPinAllowed, null, null, DistanceCache.EMPTY);
+    }
+
+    private List<ListingResponse> toResponses(List<Listing> listings, UUID meId, Double refLat, Double refLng,
+                                              boolean exactPinAllowed, Double workLat, Double workLng) {
+        return toResponses(listings, meId, refLat, refLng, exactPinAllowed, workLat, workLng, DistanceCache.EMPTY);
+    }
+
+    private List<ListingResponse> toResponses(List<Listing> listings, UUID meId, Double refLat, Double refLng,
+                                              boolean exactPinAllowed, Double workLat, Double workLng,
+                                              DistanceCache cache) {
         Set<UUID> ownerIds = listings.stream()
                 .map(l -> l.getOwner().getId()).collect(Collectors.toSet());
         Map<UUID, User> users = userRepository.findAllById(ownerIds).stream()
@@ -421,11 +519,20 @@ public class ListingService {
                 responseLng = approx[1];
             }
 
-            Double distanceKm = null;
-            if (refLat != null && refLng != null && l.hasLocation()) {
-                double raw = GeoUtils.haversineKm(refLat, refLng, l.getLat(), l.getLng());
-                distanceKm = Math.round(raw * 10.0) / 10.0;
+            Double rawCommute = null;
+            if (CommuteUtils.hasValidCoordinates(workLat, workLng) && l.hasLocation()) {
+                rawCommute = cache.commuteKm().containsKey(l.getId())
+                        ? cache.commuteKm().get(l.getId())
+                        : CommuteUtils.straightLineDistanceKm(workLat, workLng, l.getLat(), l.getLng());
             }
+            Double rawReference = null;
+            if (rawCommute == null && refLat != null && refLng != null && l.hasLocation()) {
+                rawReference = cache.refKm().containsKey(l.getId())
+                        ? cache.refKm().get(l.getId())
+                        : CommuteUtils.straightLineDistanceKm(refLat, refLng, l.getLat(), l.getLng());
+            }
+            Double commuteDistanceKm = roundDistance(rawCommute);
+            Double distanceKm = commuteDistanceKm != null ? commuteDistanceKm : roundDistance(rawReference);
 
             return new ListingResponse(
                     l.getId(), l.getTitle(), l.getDescription(), l.getCity(), l.getLocality(),
@@ -442,8 +549,13 @@ public class ListingService {
                             owner != null && owner.isEmailVerified()),
                     ownedByMe,
                     l.getCreatedAt(),
-                    distanceKm);
+                    distanceKm,
+                    commuteDistanceKm);
         }).toList();
+    }
+
+    private static Double roundDistance(Double km) {
+        return km == null || !Double.isFinite(km) ? null : Math.round(km * 10.0) / 10.0;
     }
 
     private static Double round(Double v) {

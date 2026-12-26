@@ -8,7 +8,6 @@ import flatmatch.flatmate_finder.service.NaturalLanguageSearchService;
 import flatmatch.flatmate_finder.service.NaturalLanguageSearchService.RateLimitExceededException;
 import flatmatch.flatmate_finder.service.NaturalSearchFilterValidator.FilterValidationException;
 import flatmatch.flatmate_finder.service.NaturalSearchFilterValidator.InvalidQueryException;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -21,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Locale;
 import java.util.Map;
 
 @RestController
@@ -33,10 +33,9 @@ public class NaturalSearchController {
     @PostMapping("/natural")
     public ResponseEntity<NaturalSearchResponse> search(
             @Valid @RequestBody NaturalSearchRequest request,
-            Authentication auth,
-            HttpServletRequest servletRequest) {
-        String userEmail = auth != null ? auth.getName() : null;
-        String clientKey = userEmail != null ? "user:" + userEmail.toLowerCase() : "ip:" + resolveClientIp(servletRequest);
+            Authentication auth) {
+        String userEmail = auth.getName();
+        String clientKey = "user:" + userEmail.toLowerCase(Locale.ROOT);
         return ResponseEntity.ok(naturalLanguageSearchService.search(request, userEmail, clientKey));
     }
 
@@ -80,14 +79,5 @@ public class NaturalSearchController {
                 "message", message,
                 "fallbackToManual", fallbackToManual
         ));
-    }
-
-    private static String resolveClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        String remote = request.getRemoteAddr();
-        return (remote == null || remote.isBlank()) ? "unknown" : remote;
     }
 }

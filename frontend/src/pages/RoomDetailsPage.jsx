@@ -266,21 +266,51 @@ export default function RoomDetailsPage({
     listing.lng != null &&
     Number.isFinite(Number(listing.lat)) &&
     Number.isFinite(Number(listing.lng));
-  const distKm = (() => {
-    if (listing.distanceKm != null && Number.isFinite(Number(listing.distanceKm))) {
-      return Number(listing.distanceKm);
-    }
-    if (hasCoords && workLocation?.lat != null && workLocation?.lng != null) {
-      return haversineDistanceKm(listing.lat, listing.lng, workLocation.lat, workLocation.lng);
-    }
-    return null;
-  })();
+  const commuteDistanceKm =
+    listing.commuteDistanceKm != null && Number.isFinite(Number(listing.commuteDistanceKm))
+      ? Number(listing.commuteDistanceKm)
+      : null;
+  const hasWorkAnchor =
+    workLocation?.lat != null &&
+    workLocation?.lng != null &&
+    Number.isFinite(Number(workLocation.lat)) &&
+    Number.isFinite(Number(workLocation.lng));
+  const computedCommuteKm =
+    commuteDistanceKm == null &&
+    hasWorkAnchor &&
+    hasCoords &&
+    Number.isFinite(Number(listing.lat)) &&
+    Number.isFinite(Number(listing.lng))
+      ? haversineDistanceKm(
+          listing.lat,
+          listing.lng,
+          Number(workLocation.lat),
+          Number(workLocation.lng)
+        )
+      : null;
+  const resolvedCommuteKm =
+    commuteDistanceKm != null
+      ? commuteDistanceKm
+      : computedCommuteKm != null && Number.isFinite(Number(computedCommuteKm))
+        ? Number(computedCommuteKm)
+        : null;
+  const searchDistanceKm =
+    !hasWorkAnchor &&
+    listing.distanceKm != null &&
+    Number.isFinite(Number(listing.distanceKm))
+      ? Number(listing.distanceKm)
+      : null;
+  const distKm = resolvedCommuteKm != null ? resolvedCommuteKm : searchDistanceKm;
   const distLabel =
     distKm !== null && distKm !== undefined && Number.isFinite(Number(distKm))
       ? formatDistanceKm(distKm)
       : '';
   const distOrigin =
-    listing.distanceKm != null ? 'your saved location' : workLocation?.label || 'your location';
+    resolvedCommuteKm != null
+      ? workLocation?.label
+        ? `from ${workLocation.label}`
+        : 'from your commute location'
+      : 'from your search area';
   const exactMapsUrl = hasCoords
     ? `https://www.google.com/maps/search/?api=1&query=${listing.lat},${listing.lng}`
     : '';
@@ -525,7 +555,7 @@ export default function RoomDetailsPage({
                       className="size-3.5 shrink-0 text-primary-text"
                     />
                     <span>
-                      ~{distLabel} from {distOrigin}
+                      {distLabel} straight-line {distOrigin}
                     </span>
                   </p>
                 ) : null}

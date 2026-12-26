@@ -201,19 +201,47 @@ export function ListingCard({
   const shownAmenities = amenities.slice(0, 3);
   const remainingAmenities = amenities.length - shownAmenities.length;
 
-  const distKm =
-    listing.distanceKm != null
-      ? Number(listing.distanceKm)
-      : workLocation && listing.lat != null && listing.lng != null
-        ? haversineDistanceKm(listing.lat, listing.lng, workLocation.lat, workLocation.lng)
+  const hasWorkAnchor =
+    workLocation?.lat != null &&
+    workLocation?.lng != null &&
+    Number.isFinite(Number(workLocation.lat)) &&
+    Number.isFinite(Number(workLocation.lng));
+  const listingCommuteKm =
+    listing.commuteDistanceKm != null && Number.isFinite(Number(listing.commuteDistanceKm))
+      ? Number(listing.commuteDistanceKm)
+      : null;
+  const computedCommuteKm =
+    listingCommuteKm == null &&
+    hasWorkAnchor &&
+    listing.lat != null &&
+    listing.lng != null
+      ? haversineDistanceKm(
+          listing.lat,
+          listing.lng,
+          Number(workLocation.lat),
+          Number(workLocation.lng)
+        )
+      : null;
+  const commuteKm =
+    listingCommuteKm != null
+      ? listingCommuteKm
+      : computedCommuteKm != null && Number.isFinite(Number(computedCommuteKm))
+        ? Number(computedCommuteKm)
         : null;
+  const searchDistanceKm =
+    !hasWorkAnchor &&
+    listing.distanceKm != null &&
+    Number.isFinite(Number(listing.distanceKm))
+      ? Number(listing.distanceKm)
+      : null;
+  const distKm = commuteKm != null ? commuteKm : searchDistanceKm;
   const distLabel = distKm !== null && Number.isFinite(distKm) ? formatDistanceKm(distKm) : '';
   const distContext =
-    listing.distanceKm != null
-      ? distanceContext || 'from your saved location'
-      : workLocation?.label
+    commuteKm != null
+      ? workLocation?.label
         ? `from ${workLocation.label}`
-        : '';
+        : 'from your commute location'
+      : distanceContext || 'from your search area';
 
   return (
     <Surface
@@ -267,7 +295,7 @@ export function ListingCard({
           <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
             <Navigation aria-hidden="true" className="size-3.5 shrink-0 text-primary-text" />
             <span className="min-w-0 truncate">
-              ~{distLabel} {distContext}
+              {distLabel} straight-line {distContext}
             </span>
           </p>
         ) : null}

@@ -35,6 +35,8 @@ public class ListingResponse{
         boolean ownedByMe;
         Instant createdAt;
         Double distanceKm;
+        /** Straight-line distance in km from this viewer's saved commute anchor, if available. */
+        Double commuteDistanceKm;
 }
 
     // never expose the owner's email

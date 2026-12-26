@@ -21,6 +21,7 @@ const PAGE_SIZE = 20;
 export default function RoomieMatchesView({
   isAuthenticated,
   refreshKey = 0,
+  workLocation = null,
   onOpenAuth,
   onGoToProfile,
   onGoToLifestyle,
@@ -322,6 +323,7 @@ export default function RoomieMatchesView({
               <MatchCard
                 key={match.userId}
                 match={match}
+                workLocation={workLocation}
                 onViewRoom={onViewRoom}
                 onOpenMatch={onOpenMatch}
                 wide={matches.length === 1}

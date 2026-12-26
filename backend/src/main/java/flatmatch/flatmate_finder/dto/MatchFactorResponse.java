@@ -8,6 +8,7 @@ import lombok.Getter;
 @Builder
 public class MatchFactorResponse {
 
+    private final String key;
     private final String label;
     /** 0 to 100 */
     private final int percent;

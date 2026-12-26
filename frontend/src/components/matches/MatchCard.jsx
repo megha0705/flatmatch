@@ -58,6 +58,7 @@ function RoomThumb({ listing }) {
 
 export default function RoomieMatchCard({
   match,
+  workLocation = null,
   onViewRoom,
   onOpenMatch,
   wide = false,
@@ -86,6 +87,22 @@ export default function RoomieMatchCard({
   const factorCountLabel = `${factors.length} shared ${
     factors.length === 1 ? 'factor' : 'factors'
   }`;
+  const commuteFactor = factors.find((factor) => factor?.key === 'commute');
+  const commutePercentRaw = commuteFactor ? Number(commuteFactor.percent) : NaN;
+  const commutePercent =
+    commuteFactor &&
+    commuteFactor.percent !== null &&
+    commuteFactor.percent !== undefined &&
+    Number.isFinite(commutePercentRaw)
+      ? Math.round(commutePercentRaw)
+      : null;
+  const primaryDistanceKm =
+    primaryListing?.distanceKm != null && Number.isFinite(Number(primaryListing.distanceKm))
+      ? Number(primaryListing.distanceKm)
+      : null;
+  const primaryDistanceOrigin = workLocation?.label
+    ? `from ${workLocation.label}`
+    : 'from your search area';
 
   return (
     <Surface className="flex min-w-0 flex-col overflow-hidden transition-[border-color,box-shadow] duration-150 ease-out hover:border-line-strong hover:shadow-elevation-hover">
@@ -183,6 +200,27 @@ export default function RoomieMatchCard({
                 ) : null}
               </div>
             ) : null}
+
+            {commuteFactor ? (
+              <div className="mt-2.5 rounded-inset border border-line bg-card p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                    <MapPin className="size-3.5 shrink-0 text-primary-text" aria-hidden="true" />
+                    Commute
+                  </p>
+                  {commutePercent !== null ? (
+                    <span className="text-sm font-semibold tabular-nums text-foreground">
+                      {commutePercent}%
+                    </span>
+                  ) : null}
+                </div>
+                {commuteFactor.reason ? (
+                  <p className="mt-1 text-sm leading-[1.5] text-muted-foreground">
+                    {commuteFactor.reason}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           <div className={cn('mt-5', wide && 'lg:mt-0')}>
@@ -243,8 +281,11 @@ export default function RoomieMatchCard({
                       {primaryListing.spotsAvailable != null ? (
                         <span>{formatSpots(primaryListing.spotsAvailable)}</span>
                       ) : null}
-                      {primaryListing.distanceKm != null ? (
-                        <span>~{formatDistanceKm(primaryListing.distanceKm)} away</span>
+                      {primaryDistanceKm !== null ? (
+                        <span>
+                          {formatDistanceKm(primaryDistanceKm)} straight-line{' '}
+                          {primaryDistanceOrigin}
+                        </span>
                       ) : null}
                     </div>
                   </div>

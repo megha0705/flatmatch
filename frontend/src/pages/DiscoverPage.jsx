@@ -226,6 +226,12 @@ export default function RoomieDiscoverView({
     scope === 'radius' &&
     searchCoords?.lat != null &&
     searchCoords?.lng != null;
+  const hasCommuteAnchor =
+    workLocation?.lat != null &&
+    workLocation?.lng != null &&
+    Number.isFinite(Number(workLocation.lat)) &&
+    Number.isFinite(Number(workLocation.lng));
+  const canSortByDistance = usingRadius || hasCommuteAnchor;
 
   const radiusIsPreset = RADIUS_PRESETS_KM.includes(Number(radiusKm));
   const areaName =
@@ -260,16 +266,16 @@ export default function RoomieDiscoverView({
   ]);
 
   useEffect(() => {
-    if (!usingRadius && sortOption === 'distance_asc') {
+    if (!canSortByDistance && sortOption === 'distance_asc') {
       setSortOption('newest_desc');
     }
-  }, [usingRadius, sortOption]);
+  }, [canSortByDistance, sortOption]);
 
   const activeSort = useMemo(() => {
     const selected = SORT_OPTIONS.find((opt) => opt.value === sortOption) || SORT_OPTIONS[0];
-    if (!usingRadius && selected.sort === 'distance') return SORT_OPTIONS[0];
+    if (!canSortByDistance && selected.sort === 'distance') return SORT_OPTIONS[0];
     return selected;
-  }, [sortOption, usingRadius]);
+  }, [sortOption, canSortByDistance]);
 
   useEffect(() => {
     if (skipNextFetchRef.current) {
@@ -416,7 +422,7 @@ export default function RoomieDiscoverView({
         findNearestCityName(searchCoords?.lat, searchCoords?.lng) ||
         (isKnownCityName(defaultCity) ? defaultCity : 'All');
       setCity(nextCity);
-      if (sortOption === 'distance_asc') setSortOption('newest_desc');
+      if (sortOption === 'distance_asc' && !hasCommuteAnchor) setSortOption('newest_desc');
     }
     setPage(0);
   };
@@ -804,8 +810,8 @@ export default function RoomieDiscoverView({
       : null;
   const cityChoices = customCity ? [customCity, ...CITY_OPTIONS] : CITY_OPTIONS;
   const selectedSortValue =
-    !usingRadius && sortOption === 'distance_asc' ? 'newest_desc' : sortOption;
-  const sortChoices = SORT_OPTIONS.filter((opt) => opt.sort !== 'distance' || usingRadius);
+    !canSortByDistance && sortOption === 'distance_asc' ? 'newest_desc' : sortOption;
+  const sortChoices = SORT_OPTIONS.filter((opt) => opt.sort !== 'distance' || canSortByDistance);
 
   const scopeSummary = usingRadius
     ? `Within ${radiusKm} km of ${areaName}`
@@ -1410,7 +1416,9 @@ export default function RoomieDiscoverView({
               {listings.map((listing) => (
                 <ListingCard
                   key={listing.id}
-                  distanceContext={usingRadius ? 'from your search area' : 'from your saved location'}
+                  distanceContext={
+                    usingRadius ? 'from your search area' : 'from your saved search location'
+                  }
                   listing={listing}
                   onViewListing={onViewListing}
                   workLocation={workLocation}
@@ -1423,7 +1431,9 @@ export default function RoomieDiscoverView({
             {listings.map((listing) => (
               <ListingCard
                 key={listing.id}
-                distanceContext={usingRadius ? 'from your search area' : 'from your saved location'}
+                distanceContext={
+                  usingRadius ? 'from your search area' : 'from your saved search location'
+                }
                 listing={listing}
                 onViewListing={onViewListing}
                 workLocation={workLocation}

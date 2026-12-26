@@ -15,4 +15,12 @@ public interface ScoringStrategy {
 
     /** Must be symmetric in score: score(a, b) equals score(b, a). Only the wording may differ. */
     FactorResult score(Preferences me, Preferences other);
+
+    /**
+     * Contextual factors (such as commute) can use extra match context. Strategies that only
+     * need Preferences keep working unchanged through this default delegation.
+     */
+    default FactorResult score(Preferences me, Preferences other, MatchContext context) {
+        return score(me, other);
+    }
 }

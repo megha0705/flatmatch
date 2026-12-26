@@ -15,17 +15,18 @@ import java.util.Map;
 @Setter
 public class MatchingProperties {
 
-    private static final Map<String, Double> DEFAULT_WEIGHTS = Map.of(
-            "sleepSchedule", 20.0,
-            "cleanliness", 20.0,
-            "budget", 20.0,
-            "smoking", 15.0,
-            "noiseLevel", 10.0,
-            "guests", 10.0,
-            "diet", 10.0,
-            "drinking", 5.0,
-            "workMode", 5.0,
-            "moveInDate", 5.0);
+    private static final Map<String, Double> DEFAULT_WEIGHTS = Map.ofEntries(
+            Map.entry("sleepSchedule", 20.0),
+            Map.entry("cleanliness", 20.0),
+            Map.entry("budget", 20.0),
+            Map.entry("smoking", 15.0),
+            Map.entry("commute", 15.0),
+            Map.entry("noiseLevel", 10.0),
+            Map.entry("guests", 10.0),
+            Map.entry("diet", 10.0),
+            Map.entry("drinking", 5.0),
+            Map.entry("workMode", 5.0),
+            Map.entry("moveInDate", 5.0));
 
     /** Overrides for the default weights, keyed by factor key. Use 0 to switch a factor off. */
     private Map<String, Double> weights = new HashMap<>();

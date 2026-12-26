@@ -26,13 +26,20 @@ public class MatchEvaluator {
     }
 
     public MatchResult evaluate(Preferences me, Gender myGender, Preferences other, Gender otherGender) {
+        return evaluate(me, myGender, other, otherGender, null);
+    }
+
+    public MatchResult evaluate(Preferences me, Gender myGender, Preferences other, Gender otherGender,
+                                MatchContext context) {
         // 1. hard filter: gender preferences, checked in both directions
         if (!HardFilters.genderCompatible(me, myGender, other, otherGender)) {
             return excluded("GENDER_PREFERENCE");
         }
 
         // 2. score every factor
-        List<FactorResult> all = strategies.stream().map(s -> s.score(me, other)).toList();
+        List<FactorResult> all = strategies.stream()
+                .map(s -> context == null ? s.score(me, other) : s.score(me, other, context))
+                .toList();
 
         // 3. hard filter: must-haves from either person
         Optional<String> broken = brokenDealBreaker(me, other, all);
