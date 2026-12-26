@@ -84,7 +84,7 @@ public class LlmFilterExtractor {
             throw new LlmUnavailableException("AI search is currently disabled. You can still use the manual filters below.");
         }
         if (!properties.isConfigured()) {
-            throw new LlmUnavailableException("AI search is not configured yet (missing AI_SEARCH_API_KEY). You can use the manual filters below.");
+            throw new LlmUnavailableException("AI search is not configured yet (missing GROQ_API_KEY). You can use the manual filters below.");
         }
 
         String neutralized = sanitizedQuery.replace("<", " ").replace(">", " ");
@@ -148,7 +148,7 @@ public class LlmFilterExtractor {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(Duration.ofMillis(Math.max(1000, properties.getReadTimeoutMs())));
 
-        String baseUrl = properties.getBaseUrl() != null ? properties.getBaseUrl().trim() : "https://api.openai.com/v1";
+        String baseUrl = properties.getBaseUrl() != null ? properties.getBaseUrl().trim() : "https://api.groq.com/openai/v1";
         if (baseUrl.endsWith("/")) {
             baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
         }

@@ -12,10 +12,10 @@ import org.springframework.stereotype.Component;
 public class AiSearchProperties {
 
     private boolean enabled = true;
-    private String provider = "openai-compatible";
-    private String baseUrl = "https://api.openai.com/v1";
+    private String provider = "groq";
+    private String baseUrl = "https://api.groq.com/openai/v1";
     private String apiKey = "";
-    private String model = "gpt-4o-mini";
+    private String model = "openai/gpt-oss-120b";
     private int connectTimeoutMs = 3000;
     private int readTimeoutMs = 8000;
     private int maxQueryLength = 300;

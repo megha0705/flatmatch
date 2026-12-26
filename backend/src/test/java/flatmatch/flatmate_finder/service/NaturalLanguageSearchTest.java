@@ -21,7 +21,6 @@ import flatmatch.flatmate_finder.service.NaturalLanguageSearchService.RateLimitE
 import flatmatch.flatmate_finder.service.NaturalSearchFilterValidator.FilterValidationException;
 import flatmatch.flatmate_finder.service.NaturalSearchFilterValidator.InvalidQueryException;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -38,11 +37,10 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
@@ -246,7 +244,7 @@ class NaturalLanguageSearchTest {
                 }
                 """;
 
-        server.expect(requestTo("https://llm.example.test/v1/chat/completions"))
+        server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions"))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-secret-key"))
                 .andExpect(request -> {
                     String body = request.getBody().toString();
@@ -276,9 +274,9 @@ class NaturalLanguageSearchTest {
         AiSearchProperties props = configuredProps();
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo("https://llm.example.test/v1/chat/completions"))
+        server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions"))
                 .andRespond(withException(new SocketTimeoutException("read timed out")));
-        server.expect(requestTo("https://llm.example.test/v1/chat/completions"))
+        server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions"))
                 .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
 
         LlmFilterExtractor extractor = new LlmFilterExtractor(
@@ -308,23 +306,36 @@ class NaturalLanguageSearchTest {
     @Test
     void serviceDelegatesValidatedFiltersToExistingListingService() {
         AiSearchProperties props = configuredProps();
-        LlmFilterExtractor extractor = mock(LlmFilterExtractor.class);
-        ListingService listingService = mock(ListingService.class);
+        AtomicInteger extractorCalls = new AtomicInteger();
+        LlmFilterExtractor extractor = new LlmFilterExtractor(
+                props, RestClient.builder().baseUrl(props.getBaseUrl()).build(), new ObjectMapper()) {
+            @Override
+            public String extractJson(String sanitizedQuery) {
+                extractorCalls.incrementAndGet();
+                return """
+                        {
+                          "searchType": "FLATMATE",
+                          "locality": "Salt Lake",
+                          "maxRent": 8000,
+                          "diet": "VEG",
+                          "smoking": "NO",
+                          "unsupportedPreferences": ["pet friendly"]
+                        }
+                        """;
+            }
+        };
 
-        when(extractor.extractJson(any())).thenReturn("""
-                {
-                  "searchType": "FLATMATE",
-                  "locality": "Salt Lake",
-                  "maxRent": 8000,
-                  "diet": "VEG",
-                  "smoking": "NO",
-                  "unsupportedPreferences": ["pet friendly"]
-                }
-                """);
-
-        PageResponse<ListingResponse> emptyPage = new PageResponse<>(List.of(), 0, 9, 0, 0);
-        when(listingService.search(any(ListingSearchCriteria.class), eq("alice@example.com"),
-                any(Pageable.class), eq("newest"), eq("desc"))).thenReturn(emptyPage);
+        AtomicReference<ListingSearchCriteria> capturedCriteria = new AtomicReference<>();
+        AtomicReference<String> capturedEmail = new AtomicReference<>();
+        ListingService listingService = new ListingService(null, null, null, null, null, null) {
+            @Override
+            public PageResponse<ListingResponse> search(ListingSearchCriteria criteria, String email,
+                                                        Pageable pageable, String sort, String direction) {
+                capturedCriteria.set(criteria);
+                capturedEmail.set(email);
+                return new PageResponse<>(List.of(), 0, 9, 0, 0);
+            }
+        };
 
         NaturalLanguageSearchService service = new NaturalLanguageSearchService(
                 props, extractor, validator, listingService,
@@ -341,10 +352,9 @@ class NaturalLanguageSearchTest {
         assertEquals(List.of("pet friendly"), res.getIgnoredPreferences());
         assertNotNull(res.getMessage());
 
-        ArgumentCaptor<ListingSearchCriteria> captor = ArgumentCaptor.forClass(ListingSearchCriteria.class);
-        verify(listingService).search(captor.capture(), eq("alice@example.com"),
-                any(Pageable.class), eq("newest"), eq("desc"));
-        ListingSearchCriteria passed = captor.getValue();
+        assertEquals("alice@example.com", capturedEmail.get());
+        ListingSearchCriteria passed = capturedCriteria.get();
+        assertNotNull(passed);
         assertEquals("Salt Lake", passed.getLocality());
         assertEquals(8000, passed.getMaxRent());
         assertEquals(Diet.VEG, passed.getDiet());
@@ -354,20 +364,26 @@ class NaturalLanguageSearchTest {
         // Second immediate call from same client hits rate limit without calling LLM
         assertThrows(RateLimitExceededException.class,
                 () -> service.search(req, "alice@example.com", "user:alice@example.com"));
-        verify(extractor, times(1)).extractJson(any());
+        assertEquals(1, extractorCalls.get());
     }
 
     @Test
     void serviceMarksBroadQueryWithoutCallingUnavailableFilters() {
         AiSearchProperties props = configuredProps();
-        LlmFilterExtractor extractor = mock(LlmFilterExtractor.class);
-        ListingService listingService = mock(ListingService.class);
-
-        when(extractor.extractJson(any())).thenReturn("""
-                { "searchType": "FLATMATE", "ambiguous": true }
-                """);
-        when(listingService.search(any(), any(), any(), any(), any()))
-                .thenReturn(new PageResponse<>(List.of(), 0, 9, 0, 0));
+        LlmFilterExtractor extractor = new LlmFilterExtractor(
+                props, RestClient.builder().baseUrl(props.getBaseUrl()).build(), new ObjectMapper()) {
+            @Override
+            public String extractJson(String sanitizedQuery) {
+                return "{ \"searchType\": \"FLATMATE\", \"ambiguous\": true }";
+            }
+        };
+        ListingService listingService = new ListingService(null, null, null, null, null, null) {
+            @Override
+            public PageResponse<ListingResponse> search(ListingSearchCriteria criteria, String email,
+                                                        Pageable pageable, String sort, String direction) {
+                return new PageResponse<>(List.of(), 0, 9, 0, 0);
+            }
+        };
 
         NaturalLanguageSearchService service = new NaturalLanguageSearchService(
                 props, extractor, validator, listingService,
@@ -385,9 +401,10 @@ class NaturalLanguageSearchTest {
     private static AiSearchProperties configuredProps() {
         AiSearchProperties props = new AiSearchProperties();
         props.setEnabled(true);
-        props.setBaseUrl("https://llm.example.test/v1");
+        props.setProvider("groq");
+        props.setBaseUrl("https://api.groq.com/openai/v1");
         props.setApiKey("test-secret-key");
-        props.setModel("gpt-4o-mini");
+        props.setModel("llama-3.3-70b-versatile");
         return props;
     }
 
